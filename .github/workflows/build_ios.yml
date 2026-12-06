@@ -20,6 +20,7 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
       TELEGRAM_TO: ${{ secrets.TELEGRAM_TO }}
+      ENABLE_APPLE_WATCH: 'false'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -50,15 +51,18 @@ jobs:
           EOF
 
       - name: Install xcodeproj
+        if: env.ENABLE_APPLE_WATCH == 'true'
         run: gem install xcodeproj
 
       - name: Integrate Apple Watch Target
+        if: env.ENABLE_APPLE_WATCH == 'true'
         run: ruby ios/add_watch_target.rb
 
       - name: Build iOS (No codesign)
         run: flutter build ios --release --no-codesign
 
       - name: Inspect and Fix Watch App (Surgery)
+        if: env.ENABLE_APPLE_WATCH == 'true'
         run: |
           ls -R build/ios/iphoneos/Runner.app | grep -A 5 "Watch" || echo "Watch folder not found"
           # Forza UIDeviceFamily a 4 nel file Info.plist compilato dell'orologio
