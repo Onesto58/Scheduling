@@ -153,6 +153,23 @@ class SelectionScreen extends ConsumerWidget {
                           ref.read(appChoiceProvider.notifier).setAppChoice('pianificatore_grafico');
                         },
                       ),
+                      const SizedBox(height: 20),
+
+                      // Card 4: Bobine (filamenti stampa 3D)
+                      _buildAppCard(
+                        context: context,
+                        title: 'Bobine',
+                        subtitle: 'Filamenti per la stampa 3D',
+                        description: '',
+                        icon: Icons.donut_large_rounded,
+                        accentColor: const Color(0xFFF97316),
+                        gradientColors: isDarkMode
+                            ? [const Color(0xFFEA580C), const Color(0xFFC2410C)]
+                            : [const Color(0xFFF97316), const Color(0xFFEA580C)],
+                        onTap: () {
+                          ref.read(appChoiceProvider.notifier).setAppChoice('bobine');
+                        },
+                      ),
                     ],
                   ),
                 ),

@@ -13,6 +13,7 @@ import 'screens/selection_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/sync_diary_home_screen.dart';
 import 'screens/pianificatore_grafico_screen.dart';
+import 'screens/bobine_screen.dart';
 import 'providers/app_choice_provider.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -113,6 +114,8 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
               return const SyncDiaryHomeScreen();
             } else if (appChoice == 'pianificatore_grafico') {
               return const PianificatoreGraficoScreen();
+            } else if (appChoice == 'bobine') {
+              return const BobineScreen();
             } else {
               return const SelectionScreen();
             }
