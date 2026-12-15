@@ -170,6 +170,23 @@ class SelectionScreen extends ConsumerWidget {
                           ref.read(appChoiceProvider.notifier).setAppChoice('bobine');
                         },
                       ),
+                      const SizedBox(height: 20),
+
+                      // Card 5: Trascrizioni (memo vocali in testo)
+                      _buildAppCard(
+                        context: context,
+                        title: 'Trascrizioni',
+                        subtitle: 'Da memo vocale a testo',
+                        description: '',
+                        icon: Icons.mic_rounded,
+                        accentColor: const Color(0xFF0D9488),
+                        gradientColors: isDarkMode
+                            ? [const Color(0xFF0F766E), const Color(0xFF115E59)]
+                            : [const Color(0xFF14B8A6), const Color(0xFF0D9488)],
+                        onTap: () {
+                          ref.read(appChoiceProvider.notifier).setAppChoice('trascrizioni');
+                        },
+                      ),
                     ],
                   ),
                 ),

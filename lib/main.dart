@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,7 +15,9 @@ import 'screens/home_screen.dart';
 import 'screens/sync_diary_home_screen.dart';
 import 'screens/pianificatore_grafico_screen.dart';
 import 'screens/bobine_screen.dart';
+import 'screens/trascrizioni_screen.dart';
 import 'providers/app_choice_provider.dart';
+import 'providers/trascrizioni_provider.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -78,11 +81,44 @@ class SchedulingApp extends ConsumerStatefulWidget {
 }
 
 class _SchedulingAppState extends ConsumerState<SchedulingApp> {
+  // Canale per gli audio condivisi verso Scheduling (es. da Memo Vocali).
+  static const _incomingAudioChannel =
+      MethodChannel('scheduling/incoming_audio');
+
   @override
   void initState() {
     super.initState();
     // Initialize QuickActions only once
     QuickActionsService().initialize(navigatorKey);
+    _inizializzaAudioInArrivo();
+  }
+
+  void _inizializzaAudioInArrivo() {
+    _incomingAudioChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onAudioFile' && call.arguments is String) {
+        _gestisciAudioInArrivo(call.arguments as String);
+      }
+    });
+    // Avvio a freddo da un file condiviso: recupera l'audio in attesa.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final percorso =
+            await _incomingAudioChannel.invokeMethod<String>('getPendingAudio');
+        if (percorso != null && percorso.isNotEmpty) {
+          _gestisciAudioInArrivo(percorso);
+        }
+      } catch (_) {
+        // Piattaforma senza condivisione file (web, Android): nessuna azione.
+      }
+    });
+  }
+
+  void _gestisciAudioInArrivo(String percorso) {
+    _incomingAudioChannel
+        .invokeMethod<void>('clearPendingAudio')
+        .catchError((_) {});
+    ref.read(appChoiceProvider.notifier).setAppChoice('trascrizioni');
+    ref.read(pendingAudioProvider.notifier).imposta(percorso);
   }
 
   @override
@@ -116,6 +152,8 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
               return const PianificatoreGraficoScreen();
             } else if (appChoice == 'bobine') {
               return const BobineScreen();
+            } else if (appChoice == 'trascrizioni') {
+              return const TrascrizioniScreen();
             } else {
               return const SelectionScreen();
             }
