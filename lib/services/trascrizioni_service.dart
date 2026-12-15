@@ -60,6 +60,8 @@ class TrascrizioniFirestoreService {
   }
 
   /// Salva il risultato di una trascrizione automatica.
+  /// La nuova trascrizione azzera la correzione di sincronia; i nomi
+  /// delle persone restano quelli già impostati.
   Future<void> salvaRisultato({
     required String id,
     required String testo,
@@ -70,9 +72,45 @@ class TrascrizioniFirestoreService {
     await _firestore.collection(collectionPath).doc(id).update({
       'testo': testo,
       'segmenti': segmenti.map((s) => s.toMap()).toList(),
+      'offsetMs': 0,
       'stato': StatoTrascrizione.completata.name,
       'modelloUsato': modelloUsato,
       'lingua': lingua,
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Salva i blocchi modificati a mano (testi, assegnazioni alle persone,
+  /// divisioni e unioni) insieme al testo completo ricomposto.
+  Future<void> aggiornaSegmenti(
+    String id,
+    List<SegmentoTrascrizione> segmenti,
+    String testo,
+  ) async {
+    await _firestore.collection(collectionPath).doc(id).update({
+      'segmenti': segmenti.map((s) => s.toMap()).toList(),
+      'testo': testo,
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Salva i nomi delle due persone e il testo completo ricomposto.
+  Future<void> aggiornaParlanti(
+    String id,
+    List<String> nomiParlanti,
+    String testo,
+  ) async {
+    await _firestore.collection(collectionPath).doc(id).update({
+      'nomiParlanti': nomiParlanti,
+      'testo': testo,
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Salva la correzione di sincronia dei blocchi.
+  Future<void> aggiornaOffset(String id, int offsetMs) async {
+    await _firestore.collection(collectionPath).doc(id).update({
+      'offsetMs': offsetMs,
       'updatedAt': DateTime.now().toIso8601String(),
     });
   }

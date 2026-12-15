@@ -41,6 +41,17 @@ class _TrascrizioneDetailScreenState
   bool _modificato = false;
   String? _oraUltimoSalvataggio;
 
+  // Blocchi della conversazione: copia di lavoro modificabile, con un
+  // controller di testo per blocco. Il salvataggio è automatico.
+  List<SegmentoTrascrizione> _segmentiLocali = [];
+  List<TextEditingController> _controllerSegmenti = [];
+  Timer? _timerSegmenti;
+  bool _segmentiModificati = false;
+  late final TextEditingController _nome1Controller;
+  late final TextEditingController _nome2Controller;
+  Timer? _timerNomi;
+  double? _offsetSlider;
+
   AudioPlayer? _player;
   bool _caricamentoAudio = false;
   bool _audioMancante = false;
@@ -60,6 +71,18 @@ class _TrascrizioneDetailScreenState
     _service = ref.read(trascrizioniServiceProvider);
     _trascrizione = widget.trascrizione;
     _textController = TextEditingController(text: _trascrizione.testo);
+    _segmentiLocali = List.of(_trascrizione.segmenti);
+    _sincronizzaControllerSegmenti();
+    _nome1Controller = TextEditingController(
+      text: _trascrizione.nomiParlanti.isNotEmpty
+          ? _trascrizione.nomiParlanti[0]
+          : '',
+    );
+    _nome2Controller = TextEditingController(
+      text: _trascrizione.nomiParlanti.length > 1
+          ? _trascrizione.nomiParlanti[1]
+          : '',
+    );
     if (_trascrizione.haAudio) {
       _inizializzaPlayer();
     }
@@ -68,13 +91,28 @@ class _TrascrizioneDetailScreenState
   @override
   void dispose() {
     _timerSalvataggio?.cancel();
-    if (_modificato) {
+    _timerSegmenti?.cancel();
+    _timerNomi?.cancel();
+    if (_segmentiModificati) {
+      _service
+          .aggiornaSegmenti(
+            _trascrizione.id,
+            _segmentiLocali,
+            _testoCompostoLocale(),
+          )
+          .catchError((_) {});
+    } else if (_modificato) {
       // Salvataggio finale senza bloccare la chiusura della schermata.
       _service
           .aggiornaTesto(_trascrizione.id, _textController.text)
           .catchError((_) {});
     }
     _textController.dispose();
+    for (final controller in _controllerSegmenti) {
+      controller.dispose();
+    }
+    _nome1Controller.dispose();
+    _nome2Controller.dispose();
     _player?.dispose();
     super.dispose();
   }
@@ -155,10 +193,23 @@ class _TrascrizioneDetailScreenState
     await player.seek(destinazione);
   }
 
+  /// Tempo di inizio del blocco nell'audio originale, con la correzione
+  /// di sincronia applicata.
+  int _inizioEffettivoMs(SegmentoTrascrizione segmento) {
+    final valore = segmento.inizioMs + _trascrizione.offsetMs;
+    return valore < 0 ? 0 : valore;
+  }
+
+  int _fineEffettivaMs(SegmentoTrascrizione segmento) {
+    final valore = segmento.fineMs + _trascrizione.offsetMs;
+    final inizio = _inizioEffettivoMs(segmento);
+    return valore <= inizio ? inizio + 100 : valore;
+  }
+
   Future<void> _vaiAlSegmento(SegmentoTrascrizione segmento) async {
     final player = _player;
     if (player == null) return;
-    await player.seek(segmento.inizio);
+    await player.seek(Duration(milliseconds: _inizioEffettivoMs(segmento)));
     await player.play();
   }
 
@@ -191,6 +242,262 @@ class _TrascrizioneDetailScreenState
     }
   }
 
+  // ------------------------------------------------- blocchi conversazione
+
+  String _firmaSegmenti(List<SegmentoTrascrizione> segmenti) {
+    return segmenti
+        .map((s) => '${s.inizioMs}|${s.fineMs}|${s.parlante}|${s.testo}')
+        .join('§');
+  }
+
+  /// Allinea i controller dei blocchi alla copia di lavoro, ricreandoli
+  /// solo quando serve (per non disturbare chi sta scrivendo).
+  void _sincronizzaControllerSegmenti() {
+    if (_controllerSegmenti.length != _segmentiLocali.length) {
+      for (final controller in _controllerSegmenti) {
+        controller.dispose();
+      }
+      _controllerSegmenti = [
+        for (final segmento in _segmentiLocali)
+          TextEditingController(text: segmento.testo),
+      ];
+      return;
+    }
+    for (var i = 0; i < _segmentiLocali.length; i++) {
+      if (_controllerSegmenti[i].text != _segmentiLocali[i].testo) {
+        _controllerSegmenti[i].text = _segmentiLocali[i].testo;
+      }
+    }
+  }
+
+  String _testoCompostoLocale() {
+    return _trascrizione
+        .copyWith(segmenti: _segmentiLocali)
+        .testoComposto(conNomi: true);
+  }
+
+  void _programmaSalvataggioSegmenti() {
+    _segmentiModificati = true;
+    _timerSegmenti?.cancel();
+    _timerSegmenti = Timer(const Duration(milliseconds: 900), _salvaSegmenti);
+  }
+
+  Future<void> _salvaSegmenti() async {
+    if (!_segmentiModificati) return;
+    final composto = _testoCompostoLocale();
+    try {
+      await _service.aggiornaSegmenti(
+        _trascrizione.id,
+        _segmentiLocali,
+        composto,
+      );
+      if (!mounted) return;
+      setState(() {
+        _segmentiModificati = false;
+        _oraUltimoSalvataggio = DateFormat(
+          'HH:mm:ss',
+          'it_IT',
+        ).format(DateTime.now());
+        _trascrizione = _trascrizione.copyWith(
+          segmenti: List.of(_segmentiLocali),
+          testo: composto,
+        );
+        _textController.text = composto;
+      });
+    } catch (e) {
+      _mostraMessaggio('Salvataggio non riuscito: $e');
+    }
+  }
+
+  void _segmentoTestoModificato(int indice, String testo) {
+    _segmentiLocali[indice] = _segmentiLocali[indice].copyWith(testo: testo);
+    _programmaSalvataggioSegmenti();
+    setState(() {});
+  }
+
+  void _assegnaParlante(int indice, int? parlante) {
+    setState(() {
+      _segmentiLocali[indice] = parlante == null
+          ? _segmentiLocali[indice].copyWith(rimuoviParlante: true)
+          : _segmentiLocali[indice].copyWith(parlante: parlante);
+    });
+    _programmaSalvataggioSegmenti();
+  }
+
+  /// Tocca il nome sul blocco per ruotare: nessuno → Persona 1 →
+  /// Persona 2 → nessuno.
+  void _ruotaParlante(int indice) {
+    final attuale = _segmentiLocali[indice].parlante;
+    _assegnaParlante(indice, attuale == null ? 0 : (attuale == 0 ? 1 : null));
+  }
+
+  void _assegnaAlternando() {
+    setState(() {
+      for (var i = 0; i < _segmentiLocali.length; i++) {
+        _segmentiLocali[i] = _segmentiLocali[i].copyWith(parlante: i % 2);
+      }
+    });
+    _programmaSalvataggioSegmenti();
+    _mostraMessaggio(
+      'Blocchi assegnati alternando le due persone: scorri quelli '
+      'sbagliati per correggerli.',
+    );
+  }
+
+  void _invertiParlanti() {
+    setState(() {
+      for (var i = 0; i < _segmentiLocali.length; i++) {
+        final parlante = _segmentiLocali[i].parlante;
+        if (parlante != null) {
+          _segmentiLocali[i] = _segmentiLocali[i].copyWith(
+            parlante: parlante == 0 ? 1 : 0,
+          );
+        }
+      }
+    });
+    _programmaSalvataggioSegmenti();
+  }
+
+  /// Divide un blocco in due: al punto attuale di ascolto se è dentro il
+  /// blocco, altrimenti a metà. Il testo viene diviso in proporzione e
+  /// la seconda parte passa all'altra persona (è il caso tipico del
+  /// cambio di turno); resta comunque correggibile con uno scorrimento.
+  void _dividiSegmento(int indice) {
+    final segmento = _segmentiLocali[indice];
+    final durata = segmento.fineMs - segmento.inizioMs;
+    if (durata < 400) {
+      _mostraMessaggio('Blocco troppo breve da dividere.');
+      return;
+    }
+    var taglioMs = segmento.inizioMs + durata ~/ 2;
+    final player = _player;
+    if (player != null) {
+      final posizioneGrezza =
+          player.position.inMilliseconds - _trascrizione.offsetMs;
+      if (posizioneGrezza > segmento.inizioMs + 200 &&
+          posizioneGrezza < segmento.fineMs - 200) {
+        taglioMs = posizioneGrezza;
+      }
+    }
+    final parole = segmento.testo
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    var primaParte = segmento.testo.trim();
+    var secondaParte = '';
+    if (parole.length >= 2) {
+      final frazione = (taglioMs - segmento.inizioMs) / durata;
+      var taglioParole = (parole.length * frazione).round();
+      if (taglioParole < 1) taglioParole = 1;
+      if (taglioParole > parole.length - 1) taglioParole = parole.length - 1;
+      primaParte = parole.sublist(0, taglioParole).join(' ');
+      secondaParte = parole.sublist(taglioParole).join(' ');
+    }
+    final altroParlante = segmento.parlante == null
+        ? null
+        : (segmento.parlante == 0 ? 1 : 0);
+    setState(() {
+      _segmentiLocali[indice] = segmento.copyWith(
+        fineMs: taglioMs,
+        testo: primaParte,
+      );
+      _segmentiLocali.insert(
+        indice + 1,
+        SegmentoTrascrizione(
+          inizioMs: taglioMs,
+          fineMs: segmento.fineMs,
+          testo: secondaParte,
+          parlante: altroParlante,
+        ),
+      );
+      _sincronizzaControllerSegmenti();
+    });
+    _programmaSalvataggioSegmenti();
+  }
+
+  void _unisciAlPrecedente(int indice) {
+    if (indice <= 0) return;
+    final precedente = _segmentiLocali[indice - 1];
+    final corrente = _segmentiLocali[indice];
+    final testo = [
+      precedente.testo.trim(),
+      corrente.testo.trim(),
+    ].where((t) => t.isNotEmpty).join(' ');
+    setState(() {
+      _segmentiLocali[indice - 1] = precedente.copyWith(
+        fineMs: corrente.fineMs,
+        testo: testo,
+      );
+      _segmentiLocali.removeAt(indice);
+      _sincronizzaControllerSegmenti();
+    });
+    _programmaSalvataggioSegmenti();
+  }
+
+  void _eliminaSegmento(int indice) {
+    setState(() {
+      _segmentiLocali.removeAt(indice);
+      _sincronizzaControllerSegmenti();
+    });
+    _programmaSalvataggioSegmenti();
+  }
+
+  /// Allinea la sincronia: il blocco scelto inizia esattamente al punto
+  /// attuale di ascolto.
+  Future<void> _sincronizzaQui(int indice) async {
+    final player = _player;
+    if (player == null) return;
+    final offset =
+        player.position.inMilliseconds - _segmentiLocali[indice].inizioMs;
+    await _salvaOffset(offset);
+    _mostraMessaggio(
+      'Sincronia allineata su questo blocco (${formattaOffset(offset)}).',
+    );
+  }
+
+  Future<void> _salvaOffset(int offsetMs) async {
+    final limitato = offsetMs.clamp(-30000, 30000);
+    setState(() {
+      _trascrizione = _trascrizione.copyWith(offsetMs: limitato);
+      _offsetSlider = null;
+    });
+    try {
+      await _service.aggiornaOffset(_trascrizione.id, limitato);
+    } catch (e) {
+      _mostraMessaggio('Salvataggio non riuscito: $e');
+    }
+  }
+
+  void _nomiModificati() {
+    _timerNomi?.cancel();
+    _timerNomi = Timer(const Duration(milliseconds: 900), _salvaNomi);
+  }
+
+  Future<void> _salvaNomi() async {
+    final nomi = [_nome1Controller.text.trim(), _nome2Controller.text.trim()];
+    final composto = _trascrizione
+        .copyWith(segmenti: _segmentiLocali, nomiParlanti: nomi)
+        .testoComposto(conNomi: true);
+    try {
+      await _service.aggiornaParlanti(_trascrizione.id, nomi, composto);
+      if (!mounted) return;
+      setState(() {
+        _trascrizione = _trascrizione.copyWith(
+          nomiParlanti: nomi,
+          testo: composto,
+        );
+        _textController.text = composto;
+        _oraUltimoSalvataggio = DateFormat(
+          'HH:mm:ss',
+          'it_IT',
+        ).format(DateTime.now());
+      });
+    } catch (e) {
+      _mostraMessaggio('Salvataggio non riuscito: $e');
+    }
+  }
+
   // ---------------------------------------------------------- trascrizione
 
   Future<void> _trascrivi() async {
@@ -205,7 +512,9 @@ class _TrascrizioneDetailScreenState
           title: const Text('Sostituire il testo attuale?'),
           content: const Text(
             'La trascrizione automatica sostituirà il testo presente, '
-            'incluse le correzioni manuali.',
+            'incluse le correzioni manuali e le assegnazioni alle '
+            'persone. I nomi delle persone e i nuovi tempi saranno '
+            'ricalcolati da zero.',
           ),
           actions: [
             TextButton(
@@ -299,10 +608,14 @@ class _TrascrizioneDetailScreenState
         _trascrizione = _trascrizione.copyWith(
           testo: risultato.testo,
           segmenti: risultato.segmenti,
+          offsetMs: 0,
           stato: StatoTrascrizione.completata,
           modelloUsato: modello.label,
           lingua: lingua,
         );
+        _segmentiLocali = List.of(risultato.segmenti);
+        _segmentiModificati = false;
+        _sincronizzaControllerSegmenti();
         _textController.text = risultato.testo;
         _modificato = false;
         _oraUltimoSalvataggio = DateFormat(
@@ -312,7 +625,7 @@ class _TrascrizioneDetailScreenState
       });
       _mostraMessaggio(
         'Trascrizione completata: ${_trascrizione.numeroParole} parole. '
-        'Puoi correggerla qui sotto.',
+        'Puoi correggere i blocchi qui sotto.',
       );
     } catch (e) {
       try {
@@ -395,15 +708,22 @@ class _TrascrizioneDetailScreenState
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
+  /// Testo da copiare/condividere/esportare: con i blocchi presenti è il
+  /// testo composto con i nomi delle persone.
+  String _testoDaCondividere() {
+    if (_segmentiLocali.isNotEmpty) return _testoCompostoLocale();
+    return _textController.text;
+  }
+
   Future<void> _copiaTesto() async {
-    await Clipboard.setData(ClipboardData(text: _textController.text));
+    await Clipboard.setData(ClipboardData(text: _testoDaCondividere()));
     _mostraMessaggio('Testo copiato negli appunti.');
   }
 
   Future<void> _condividiTesto() async {
     await SharePlus.instance.share(
       ShareParams(
-        text: _textController.text,
+        text: _testoDaCondividere(),
         subject: _trascrizione.titolo,
         sharePositionOrigin: _origineCondivisione(),
       ),
@@ -417,7 +737,7 @@ class _TrascrizioneDetailScreenState
       ShareParams(
         files: [
           XFile.fromData(
-            utf8.encode(_textController.text),
+            utf8.encode(_testoDaCondividere()),
             mimeType: 'text/plain',
           ),
         ],
@@ -538,14 +858,35 @@ class _TrascrizioneDetailScreenState
         if (!_modificato && _textController.text != aggiornata.testo) {
           _textController.text = aggiornata.testo;
         }
+        if (!_segmentiModificati &&
+            _firmaSegmenti(aggiornata.segmenti) !=
+                _firmaSegmenti(_segmentiLocali)) {
+          _segmentiLocali = List.of(aggiornata.segmenti);
+          _sincronizzaControllerSegmenti();
+        }
+        final nome1 = aggiornata.nomiParlanti.isNotEmpty
+            ? aggiornata.nomiParlanti[0]
+            : '';
+        final nome2 = aggiornata.nomiParlanti.length > 1
+            ? aggiornata.nomiParlanti[1]
+            : '';
+        if (_nome1Controller.text != nome1 && _timerNomi?.isActive != true) {
+          _nome1Controller.text = nome1;
+        }
+        if (_nome2Controller.text != nome2 && _timerNomi?.isActive != true) {
+          _nome2Controller.text = nome2;
+        }
         break;
       }
     });
 
-    final testoVuoto = _textController.text.trim().isEmpty;
+    final testoEffettivo = _segmentiLocali.isNotEmpty
+        ? _testoCompostoLocale()
+        : _textController.text;
+    final testoVuoto = testoEffettivo.trim().isEmpty;
     final parole = testoVuoto
         ? 0
-        : _textController.text.trim().split(RegExp(r'\s+')).length;
+        : testoEffettivo.trim().split(RegExp(r'\s+')).length;
 
     return Scaffold(
       appBar: AppBar(
@@ -605,12 +946,12 @@ class _TrascrizioneDetailScreenState
           _cardPlayer(),
           const SizedBox(height: 12),
           _cardTrascrizioneAutomatica(),
+          if (_segmentiLocali.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _cardConversazione(),
+          ],
           const SizedBox(height: 12),
           _cardEditor(parole, testoVuoto),
-          if (_trascrizione.segmenti.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _cardSegmenti(),
-          ],
         ],
       ),
     );
@@ -1020,6 +1361,8 @@ class _TrascrizioneDetailScreenState
   }
 
   Widget _cardEditor(int parole, bool testoVuoto) {
+    final haSegmenti = _segmentiLocali.isNotEmpty;
+    final composto = haSegmenti ? _testoCompostoLocale() : '';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1030,39 +1373,68 @@ class _TrascrizioneDetailScreenState
               children: [
                 const Icon(Icons.edit_note_rounded, color: _accent),
                 const SizedBox(width: 10),
-                const Text(
-                  'Testo',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                Text(
+                  haSegmenti ? 'Testo completo' : 'Testo',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
                 const Spacer(),
                 Text(
-                  '$parole parole · ${_textController.text.length} caratteri',
+                  '$parole parole · '
+                  '${(haSegmenti ? composto : _textController.text).length} caratteri',
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _textController,
-              onChanged: _testoModificato,
-              minLines: 10,
-              maxLines: null,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                hintText:
-                    'Il testo della trascrizione apparirà qui. Puoi anche '
-                    'scriverlo o correggerlo a mano mentre ascolti l\'audio.',
-                border: OutlineInputBorder(
+            if (haSegmenti) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                   borderRadius: BorderRadius.circular(16),
                 ),
+                child: composto.trim().isEmpty
+                    ? const Text(
+                        'Il testo completo apparirà qui, composto dai '
+                        'blocchi della conversazione.',
+                      )
+                    : SelectableText(composto),
               ),
-            ),
+              const SizedBox(height: 8),
+              const Text(
+                'Per correggere il testo modifica i blocchi qui sopra: '
+                'questo testo si aggiorna da solo, con i nomi delle '
+                'persone.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ] else
+              TextField(
+                controller: _textController,
+                onChanged: _testoModificato,
+                minLines: 10,
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText:
+                      'Il testo della trascrizione apparirà qui. Puoi anche '
+                      'scriverlo o correggerlo a mano mentre ascolti l\'audio.',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             Row(
               children: [
                 Icon(
-                  _modificato
+                  (haSegmenti ? _segmentiModificati : _modificato)
                       ? Icons.cloud_upload_outlined
                       : Icons.cloud_done_outlined,
                   size: 16,
@@ -1070,7 +1442,7 @@ class _TrascrizioneDetailScreenState
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  _modificato
+                  (haSegmenti ? _segmentiModificati : _modificato)
                       ? 'Modifiche in salvataggio…'
                       : (_oraUltimoSalvataggio != null
                             ? 'Salvato alle $_oraUltimoSalvataggio'
@@ -1107,24 +1479,154 @@ class _TrascrizioneDetailScreenState
     );
   }
 
-  Widget _cardSegmenti() {
-    final segmenti = _trascrizione.segmenti;
+  Color _coloreParlante(int parlante) {
+    return parlante == 0 ? Theme.of(context).colorScheme.primary : _accent;
+  }
+
+  Widget _cardConversazione() {
     final player = _player;
     return Card(
       child: ExpansionTile(
-        leading: const Icon(Icons.segment_rounded, color: _accent),
+        initiallyExpanded: true,
+        leading: const Icon(Icons.forum_rounded, color: _accent),
         title: Text(
-          'Segmenti con tempi (${segmenti.length})',
+          'Conversazione (${_segmentiLocali.length} blocchi)',
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        subtitle: const Text('Tocca un segmento per ascoltarlo da lì'),
+        subtitle: const Text('Modifica i blocchi e assegna chi parla'),
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _nome1Controller,
+                        onChanged: (_) => _nomiModificati(),
+                        textCapitalization: TextCapitalization.words,
+                        decoration: InputDecoration(
+                          labelText: 'Persona 1',
+                          hintText: 'Nome',
+                          prefixIcon: Icon(
+                            Icons.circle,
+                            size: 12,
+                            color: _coloreParlante(0),
+                          ),
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _nome2Controller,
+                        onChanged: (_) => _nomiModificati(),
+                        textCapitalization: TextCapitalization.words,
+                        decoration: InputDecoration(
+                          labelText: 'Persona 2',
+                          hintText: 'Nome',
+                          prefixIcon: Icon(
+                            Icons.circle,
+                            size: 12,
+                            color: _coloreParlante(1),
+                          ),
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Scorri un blocco a destra per assegnarlo alla Persona 1, '
+                  'a sinistra per la Persona 2 (oppure tocca il nome sul '
+                  'blocco). Tocca l\'orario per ascoltare da lì.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                if (player != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.sync_rounded, size: 18, color: _accent),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Sincronia: '
+                        '${formattaOffset(((_offsetSlider ?? _trascrizione.offsetMs / 1000) * 1000).round())}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value:
+                              _offsetSlider ??
+                              (_trascrizione.offsetMs / 1000).clamp(-10, 10),
+                          min: -10,
+                          max: 10,
+                          divisions: 80,
+                          label: formattaOffset(
+                            ((_offsetSlider ?? _trascrizione.offsetMs / 1000) *
+                                    1000)
+                                .round(),
+                          ),
+                          onChanged: (valore) =>
+                              setState(() => _offsetSlider = valore),
+                          onChangeEnd: (valore) =>
+                              _salvaOffset((valore * 1000).round()),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Azzera la sincronia',
+                        onPressed: _trascrizione.offsetMs == 0
+                            ? null
+                            : () => _salvaOffset(0),
+                        icon: const Icon(Icons.restart_alt_rounded),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Se i blocchi sono spostati rispetto alle voci, regola '
+                    'la sincronia, oppure tieni premuto l\'orario di un '
+                    'blocco mentre lo ascolti per allinearlo.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _assegnaAlternando,
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      label: const Text('Assegna alternando'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _invertiParlanti,
+                      icon: const Icon(Icons.swap_vert_rounded),
+                      label: const Text('Inverti persone'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           if (player == null)
-            for (final segmento in segmenti)
-              ListTile(
-                leading: _chipTempo(segmento),
-                title: Text(segmento.testo),
-              )
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _segmentiLocali.length; i++)
+                    _bloccoSegmento(i, attivo: false),
+                ],
+              ),
+            )
           else
             StreamBuilder<Duration>(
               stream: player.positionStream,
@@ -1132,28 +1634,21 @@ class _TrascrizioneDetailScreenState
               builder: (context, snapshot) {
                 final posizioneMs =
                     (snapshot.data ?? Duration.zero).inMilliseconds;
-                return Column(
-                  children: [
-                    for (final segmento in segmenti)
-                      ListTile(
-                        leading: _chipTempo(segmento),
-                        title: Text(
-                          segmento.testo,
-                          style: TextStyle(
-                            fontWeight:
-                                posizioneMs >= segmento.inizioMs &&
-                                    posizioneMs < segmento.fineMs
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < _segmentiLocali.length; i++)
+                        _bloccoSegmento(
+                          i,
+                          attivo:
+                              posizioneMs >=
+                                  _inizioEffettivoMs(_segmentiLocali[i]) &&
+                              posizioneMs <
+                                  _fineEffettivaMs(_segmentiLocali[i]),
                         ),
-                        selected:
-                            posizioneMs >= segmento.inizioMs &&
-                            posizioneMs < segmento.fineMs,
-                        selectedTileColor: _accent.withValues(alpha: 0.08),
-                        onTap: () => _vaiAlSegmento(segmento),
-                      ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
@@ -1162,19 +1657,199 @@ class _TrascrizioneDetailScreenState
     );
   }
 
-  Widget _chipTempo(SegmentoTrascrizione segmento) {
+  Widget _sfondoSwipe(int parlante, Alignment allineamento) {
+    final colore = _coloreParlante(parlante);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      alignment: allineamento,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: _accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
+        color: colore.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Text(
-        formattaDurata(segmento.inizio),
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: _accent,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            parlante == 0
+                ? Icons.arrow_forward_rounded
+                : Icons.arrow_back_rounded,
+            color: colore,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            _trascrizione.nomeParlante(parlante),
+            style: TextStyle(fontWeight: FontWeight.bold, color: colore),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bloccoSegmento(int indice, {required bool attivo}) {
+    final segmento = _segmentiLocali[indice];
+    final parlante = segmento.parlante;
+    final schema = Theme.of(context).colorScheme;
+    final coloreSfondo = parlante == null
+        ? schema.surfaceContainerHighest.withValues(alpha: 0.5)
+        : _coloreParlante(parlante).withValues(alpha: 0.12);
+    final margine = parlante == 0
+        ? const EdgeInsets.only(right: 36, bottom: 8)
+        : parlante == 1
+        ? const EdgeInsets.only(left: 36, bottom: 8)
+        : const EdgeInsets.only(bottom: 8);
+
+    return Dismissible(
+      key: ValueKey('segmento-$indice-${segmento.inizioMs}'),
+      direction: DismissDirection.horizontal,
+      confirmDismiss: (direzione) async {
+        _assegnaParlante(
+          indice,
+          direzione == DismissDirection.startToEnd ? 0 : 1,
+        );
+        return false;
+      },
+      background: _sfondoSwipe(0, Alignment.centerLeft),
+      secondaryBackground: _sfondoSwipe(1, Alignment.centerRight),
+      child: Container(
+        margin: margine,
+        padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+        decoration: BoxDecoration(
+          color: coloreSfondo,
+          borderRadius: BorderRadius.circular(14),
+          border: attivo
+              ? Border.all(color: _accent, width: 1.6)
+              : Border.all(color: Colors.transparent),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _chipTempo(segmento, indice, attivo: attivo),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => _ruotaParlante(indice),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        parlante == null
+                            ? 'Non assegnato · tocca per assegnare'
+                            : _trascrizione.nomeParlante(parlante),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: parlante == null
+                              ? schema.onSurfaceVariant
+                              : _coloreParlante(parlante),
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextField(
+                    controller: _controllerSegmenti[indice],
+                    onChanged: (testo) =>
+                        _segmentoTestoModificato(indice, testo),
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: TextStyle(
+                      fontWeight: attivo ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Azioni sul blocco',
+              onSelected: (azione) {
+                switch (azione) {
+                  case 'sincronizza':
+                    _sincronizzaQui(indice);
+                  case 'dividi':
+                    _dividiSegmento(indice);
+                  case 'unisci':
+                    _unisciAlPrecedente(indice);
+                  case 'elimina':
+                    _eliminaSegmento(indice);
+                }
+              },
+              itemBuilder: (context) => [
+                if (_player != null)
+                  const PopupMenuItem(
+                    value: 'sincronizza',
+                    child: ListTile(
+                      leading: Icon(Icons.sync_rounded),
+                      title: Text('Sincronizza qui'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'dividi',
+                  child: ListTile(
+                    leading: Icon(Icons.call_split_rounded),
+                    title: Text('Dividi blocco'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                if (indice > 0)
+                  const PopupMenuItem(
+                    value: 'unisci',
+                    child: ListTile(
+                      leading: Icon(Icons.merge_rounded),
+                      title: Text('Unisci al precedente'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'elimina',
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline_rounded),
+                    title: Text('Elimina blocco'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chipTempo(
+    SegmentoTrascrizione segmento,
+    int indice, {
+    required bool attivo,
+  }) {
+    return InkWell(
+      onTap: _player == null ? null : () => _vaiAlSegmento(segmento),
+      onLongPress: _player == null ? null : () => _sincronizzaQui(indice),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: _accent.withValues(alpha: attivo ? 0.3 : 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          formattaDurata(Duration(milliseconds: _inizioEffettivoMs(segmento))),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: attivo ? FontWeight.bold : FontWeight.w600,
+            color: _accent,
+          ),
         ),
       ),
     );
