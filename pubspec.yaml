@@ -49,6 +49,13 @@ dependencies:
   quick_actions: ^1.0.9
   watch_connectivity: ^0.2.8
   flutter_dotenv: ^5.2.1
+  # Modulo Trascrizioni: import audio, riproduzione, condivisione e
+  # trascrizione automatica in locale con Whisper (nessun server).
+  file_picker: ^13.4.0
+  just_audio: ^0.10.5
+  path_provider: ^2.1.5
+  share_plus: ^13.3.1
+  whisper_ggml: ^2.14.1
 
 dev_dependencies:
   flutter_test:
