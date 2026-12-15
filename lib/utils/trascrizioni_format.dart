@@ -26,6 +26,15 @@ String formattaDimensione(int byte) {
   return '${mb.toStringAsFixed(mb >= 100 ? 0 : 1).replaceAll('.', ',')} MB';
 }
 
+/// Correzione di sincronia in secondi con segno, es. "+1,25 s".
+String formattaOffset(int offsetMs) {
+  if (offsetMs == 0) return '0 s';
+  final secondi = offsetMs / 1000;
+  final segno = secondi > 0 ? '+' : '−';
+  final valore = secondi.abs().toStringAsFixed(2).replaceAll('.', ',');
+  return '$segno$valore s';
+}
+
 String formattaDataOra(DateTime? data) {
   if (data == null) return '—';
   return DateFormat('d MMM yyyy, HH:mm', 'it_IT').format(data);

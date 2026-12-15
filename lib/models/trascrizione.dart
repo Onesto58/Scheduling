@@ -24,24 +24,51 @@ class SegmentoTrascrizione {
   final int fineMs;
   final String testo;
 
+  /// Persona che parla in questo blocco: 0 o 1, null se non assegnato.
+  /// I nomi delle due persone sono in [Trascrizione.nomiParlanti].
+  final int? parlante;
+
   const SegmentoTrascrizione({
     required this.inizioMs,
     required this.fineMs,
     required this.testo,
+    this.parlante,
   });
 
   Duration get inizio => Duration(milliseconds: inizioMs);
   Duration get fine => Duration(milliseconds: fineMs);
 
+  SegmentoTrascrizione copyWith({
+    int? inizioMs,
+    int? fineMs,
+    String? testo,
+    int? parlante,
+    bool rimuoviParlante = false,
+  }) {
+    return SegmentoTrascrizione(
+      inizioMs: inizioMs ?? this.inizioMs,
+      fineMs: fineMs ?? this.fineMs,
+      testo: testo ?? this.testo,
+      parlante: rimuoviParlante ? null : (parlante ?? this.parlante),
+    );
+  }
+
   Map<String, dynamic> toMap() {
-    return {'inizioMs': inizioMs, 'fineMs': fineMs, 'testo': testo};
+    return {
+      'inizioMs': inizioMs,
+      'fineMs': fineMs,
+      'testo': testo,
+      'parlante': ?parlante,
+    };
   }
 
   factory SegmentoTrascrizione.fromMap(Map<String, dynamic> map) {
+    final parlante = (map['parlante'] as num?)?.toInt();
     return SegmentoTrascrizione(
       inizioMs: (map['inizioMs'] as num?)?.toInt() ?? 0,
       fineMs: (map['fineMs'] as num?)?.toInt() ?? 0,
       testo: map['testo'] as String? ?? '',
+      parlante: (parlante == 0 || parlante == 1) ? parlante : null,
     );
   }
 }
@@ -76,6 +103,17 @@ class Trascrizione {
   /// Segmenti con i tempi, prodotti dalla trascrizione automatica.
   final List<SegmentoTrascrizione> segmenti;
 
+  /// Nomi delle due persone della conversazione (indice 0 e 1).
+  /// Può essere vuota o contenere stringhe vuote: in quel caso l'app
+  /// mostra "Persona 1" e "Persona 2".
+  final List<String> nomiParlanti;
+
+  /// Correzione di sincronia dei segmenti, in millisecondi: viene sommata
+  /// ai tempi dei blocchi per allinearli all'audio originale. I tempi
+  /// stimati da Whisper possono infatti essere spostati di qualche
+  /// frazione di secondo o di pochi secondi.
+  final int offsetMs;
+
   final StatoTrascrizione stato;
 
   /// Nome del modello usato per l'ultima trascrizione automatica.
@@ -96,6 +134,8 @@ class Trascrizione {
     this.durataSecondi = 0,
     this.testo = '',
     this.segmenti = const [],
+    this.nomiParlanti = const [],
+    this.offsetMs = 0,
     this.stato = StatoTrascrizione.daTrascrivere,
     this.modelloUsato = '',
     this.lingua = 'it',
@@ -106,6 +146,53 @@ class Trascrizione {
   bool get haAudio => percorsoLocale != null && percorsoLocale!.isNotEmpty;
 
   bool get haTesto => testo.trim().isNotEmpty;
+
+  /// True se almeno un blocco è stato assegnato a una persona.
+  bool get haParlanti => segmenti.any((s) => s.parlante != null);
+
+  /// Nome da mostrare per la persona [indice] (0 o 1).
+  String nomeParlante(int indice) {
+    if (indice >= 0 && indice < nomiParlanti.length) {
+      final nome = nomiParlanti[indice].trim();
+      if (nome.isNotEmpty) return nome;
+    }
+    return 'Persona ${indice + 1}';
+  }
+
+  /// Testo completo composto dai blocchi: i blocchi consecutivi della
+  /// stessa persona formano un paragrafo. Con [conNomi] ogni paragrafo
+  /// assegnato è preceduto dal nome di chi parla. Senza blocchi
+  /// restituisce [testo].
+  String testoComposto({bool conNomi = false}) {
+    if (segmenti.isEmpty) return testo;
+    final paragrafi = <String>[];
+    int? parlanteCorrente;
+    final buffer = StringBuffer();
+    void chiudiParagrafo() {
+      final contenuto = buffer.toString().trim();
+      buffer.clear();
+      if (contenuto.isEmpty) return;
+      final parlante = parlanteCorrente;
+      if (conNomi && parlante != null) {
+        paragrafi.add('${nomeParlante(parlante)}: $contenuto');
+      } else {
+        paragrafi.add(contenuto);
+      }
+    }
+
+    for (final segmento in segmenti) {
+      if (segmento.parlante != parlanteCorrente && buffer.isNotEmpty) {
+        chiudiParagrafo();
+      }
+      parlanteCorrente = segmento.parlante;
+      final parte = segmento.testo.trim();
+      if (parte.isEmpty) continue;
+      if (buffer.isNotEmpty) buffer.write(' ');
+      buffer.write(parte);
+    }
+    chiudiParagrafo();
+    return paragrafi.join('\n\n');
+  }
 
   int get numeroParole {
     final pulito = testo.trim();
@@ -129,6 +216,8 @@ class Trascrizione {
       'durataSecondi': durataSecondi,
       'testo': testo,
       'segmenti': segmenti.map((s) => s.toMap()).toList(),
+      'nomiParlanti': nomiParlanti,
+      'offsetMs': offsetMs,
       'stato': stato.name,
       'modelloUsato': modelloUsato,
       'lingua': lingua,
@@ -149,6 +238,11 @@ class Trascrizione {
         }
       }
     }
+    final nomiGrezzi = map['nomiParlanti'];
+    final nomiParlanti = <String>[
+      if (nomiGrezzi is List)
+        for (final nome in nomiGrezzi) nome is String ? nome : '',
+    ];
     return Trascrizione(
       id: docId,
       titolo: map['titolo'] as String? ?? 'Senza titolo',
@@ -158,6 +252,8 @@ class Trascrizione {
       durataSecondi: (map['durataSecondi'] as num?)?.toInt() ?? 0,
       testo: map['testo'] as String? ?? '',
       segmenti: segmenti,
+      nomiParlanti: nomiParlanti,
+      offsetMs: (map['offsetMs'] as num?)?.toInt() ?? 0,
       stato: StatoTrascrizione.fromString(map['stato'] as String?),
       modelloUsato: map['modelloUsato'] as String? ?? '',
       lingua: map['lingua'] as String? ?? 'it',
@@ -183,6 +279,8 @@ class Trascrizione {
     int? durataSecondi,
     String? testo,
     List<SegmentoTrascrizione>? segmenti,
+    List<String>? nomiParlanti,
+    int? offsetMs,
     StatoTrascrizione? stato,
     String? modelloUsato,
     String? lingua,
@@ -200,6 +298,8 @@ class Trascrizione {
       durataSecondi: durataSecondi ?? this.durataSecondi,
       testo: testo ?? this.testo,
       segmenti: segmenti ?? this.segmenti,
+      nomiParlanti: nomiParlanti ?? this.nomiParlanti,
+      offsetMs: offsetMs ?? this.offsetMs,
       stato: stato ?? this.stato,
       modelloUsato: modelloUsato ?? this.modelloUsato,
       lingua: lingua ?? this.lingua,

@@ -60,6 +60,10 @@ class _TrascrizioneEngineWhisper implements TrascrizioneEngine {
       audioPath: percorsoAudio,
       lang: lingua,
       withSegments: true,
+      // Tempi per parola: i tempi dei segmenti "a frase" di Whisper sono
+      // spesso spostati rispetto all'audio, quelli per parola permettono
+      // di costruire blocchi allineati molto meglio.
+      splitOnWord: true,
       suppressNonSpeechTokens: true,
       initialPrompt: lingua == 'it'
           ? 'Trascrizione in italiano, con punteggiatura corretta.'
@@ -69,22 +73,72 @@ class _TrascrizioneEngineWhisper implements TrascrizioneEngine {
     if (risultato == null) {
       throw StateError('La trascrizione non ha prodotto un risultato.');
     }
-    final segmenti = <SegmentoTrascrizione>[];
+    final parole = <SegmentoTrascrizione>[];
     for (final segmento in risultato.transcription.segments ?? []) {
-      final testo = segmento.text.trim();
-      if (testo.isEmpty) continue;
-      segmenti.add(
+      if (segmento.text.trim().isEmpty) continue;
+      parole.add(
         SegmentoTrascrizione(
           inizioMs: segmento.fromTs.inMilliseconds,
           fineMs: segmento.toTs.inMilliseconds,
-          testo: testo,
+          testo: segmento.text,
         ),
       );
     }
-    return RisultatoTrascrizione(
-      testo: risultato.transcription.text.trim(),
-      segmenti: segmenti,
-    );
+    final segmenti = _raggruppaParole(parole);
+    final testo = segmenti.isNotEmpty
+        ? segmenti.map((s) => s.testo).join(' ')
+        : risultato.transcription.text.trim();
+    return RisultatoTrascrizione(testo: testo, segmenti: segmenti);
+  }
+
+  /// Raggruppa le parole con i tempi in blocchi leggibili (frasi brevi),
+  /// chiudendo un blocco alle pause, alla punteggiatura di fine frase o
+  /// quando diventa troppo lungo.
+  List<SegmentoTrascrizione> _raggruppaParole(
+    List<SegmentoTrascrizione> parole,
+  ) {
+    final blocchi = <SegmentoTrascrizione>[];
+    var gruppo = <SegmentoTrascrizione>[];
+
+    void chiudiGruppo() {
+      if (gruppo.isEmpty) return;
+      final testo = gruppo
+          .map((p) => p.testo)
+          .join()
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final inizio = gruppo.first.inizioMs;
+      var fine = gruppo.last.fineMs;
+      if (fine <= inizio) fine = inizio + 200;
+      if (testo.isNotEmpty) {
+        blocchi.add(
+          SegmentoTrascrizione(inizioMs: inizio, fineMs: fine, testo: testo),
+        );
+      }
+      gruppo = [];
+    }
+
+    for (final parola in parole) {
+      if (gruppo.isNotEmpty) {
+        final pausa = parola.inizioMs - gruppo.last.fineMs;
+        final durataGruppo = parola.fineMs - gruppo.first.inizioMs;
+        if (pausa > 700 || durataGruppo > 12000 || gruppo.length >= 18) {
+          chiudiGruppo();
+        }
+      }
+      gruppo.add(parola);
+      final testoParola = parola.testo.trim();
+      final fineFrase =
+          testoParola.endsWith('.') ||
+          testoParola.endsWith('!') ||
+          testoParola.endsWith('?') ||
+          testoParola.endsWith('…');
+      if (fineFrase && gruppo.length >= 3) {
+        chiudiGruppo();
+      }
+    }
+    chiudiGruppo();
+    return blocchi;
   }
 }
 
