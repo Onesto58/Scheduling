@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,14 +39,25 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
   // di un minuto, il modulo protetto si riblocca.
   DateTime? _inizioPausa;
 
+  Timer? _timerFallback;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Rete di sicurezza: se la verifica della protezione resta in
+    // attesa oltre 8 secondi, il modulo si apre comunque (senza
+    // protezione per questa sessione) invece di restare bloccato.
+    _timerFallback = Timer(const Duration(seconds: 8), () {
+      if (mounted) {
+        ref.read(protezioneProvider.notifier).forzaFallback();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _timerFallback?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
@@ -501,6 +514,22 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
 
           return Column(
             children: [
+              if (protezione.errore != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Card(
+                    color: Colors.orange.shade100,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'Verifica della protezione non riuscita, modulo '
+                        'aperto senza protezione per questa sessione.\n'
+                        'Dettaglio: ${protezione.errore}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Card(

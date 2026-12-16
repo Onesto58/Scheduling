@@ -13,6 +13,7 @@ class StatoProtezione {
     required this.attiva,
     required this.biometriaAttiva,
     required this.sbloccato,
+    this.errore,
   });
 
   /// True quando le impostazioni salvate sono state lette.
@@ -27,6 +28,10 @@ class StatoProtezione {
   /// True se in questa sessione il modulo è già stato sbloccato.
   final bool sbloccato;
 
+  /// Errore di lettura del portachiavi, se la verifica è fallita e il
+  /// modulo è stato aperto senza protezione per questa sessione.
+  final String? errore;
+
   bool get richiedeSblocco => caricata && attiva && !sbloccato;
 
   StatoProtezione copyWith({
@@ -34,12 +39,14 @@ class StatoProtezione {
     bool? attiva,
     bool? biometriaAttiva,
     bool? sbloccato,
+    String? errore,
   }) {
     return StatoProtezione(
       caricata: caricata ?? this.caricata,
       attiva: attiva ?? this.attiva,
       biometriaAttiva: biometriaAttiva ?? this.biometriaAttiva,
       sbloccato: sbloccato ?? this.sbloccato,
+      errore: errore ?? this.errore,
     );
   }
 }
@@ -91,14 +98,29 @@ class ProtezioneNotifier extends Notifier<StatoProtezione> {
         biometriaAttiva: biometria,
         sbloccato: !attiva,
       );
-    } catch (_) {
-      state = const StatoProtezione(
+    } catch (e) {
+      state = StatoProtezione(
         caricata: true,
         attiva: false,
         biometriaAttiva: false,
         sbloccato: true,
+        errore: '$e',
       );
     }
+  }
+
+  /// Sblocco di emergenza chiamato dalla schermata se la verifica
+  /// resta in attesa oltre il tempo massimo: il modulo si apre senza
+  /// protezione per questa sessione e l'errore viene mostrato.
+  void forzaFallback() {
+    if (state.caricata) return;
+    state = const StatoProtezione(
+      caricata: true,
+      attiva: false,
+      biometriaAttiva: false,
+      sbloccato: true,
+      errore: 'La lettura del portachiavi non ha risposto in tempo.',
+    );
   }
 
   /// Rilegge le impostazioni dopo una modifica nelle impostazioni di
