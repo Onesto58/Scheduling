@@ -17,7 +17,9 @@ import 'screens/pianificatore_grafico_screen.dart';
 import 'screens/bobine_screen.dart';
 import 'screens/trascrizioni_screen.dart';
 import 'providers/app_choice_provider.dart';
+import 'providers/auth_provider.dart';
 import 'providers/trascrizioni_provider.dart';
+import 'screens/login_screen.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -26,25 +28,34 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Try loading .env if present (e.g. in local development)
   try {
     await dotenv.load(fileName: ".env");
   } catch (_) {
     // .env file is optional (e.g. in CI/CD build environments)
   }
-  
+
   // Initialize date formatting for Italian locale
   await initializeDateFormatting('it_IT', null);
-  
+
   // Initialize SharedPreferences
   final prefs = await SharedPreferences.getInstance();
 
   // Initialize Supabase with .env, environment vars, or direct fallback credentials
-  final supabaseUrl = (dotenv.isInitialized ? dotenv.env['SUPABASE_URL'] : null) ?? 
-      const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://pjwdjgkfpubdlcidmcbo.supabase.co');
-  final supabaseAnonKey = (dotenv.isInitialized ? dotenv.env['SUPABASE_ANON_KEY'] : null) ?? 
-      const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqd2RqZ2tmcHViZGxjaWRtY2JvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyOTM5MDgsImV4cCI6MjEwMDg2OTkwOH0.WTWrRwcfLHPxYBQqt3YvQX07XXtxd1kdsDJH3X2lK-8');
+  final supabaseUrl =
+      (dotenv.isInitialized ? dotenv.env['SUPABASE_URL'] : null) ??
+      const String.fromEnvironment(
+        'SUPABASE_URL',
+        defaultValue: 'https://pjwdjgkfpubdlcidmcbo.supabase.co',
+      );
+  final supabaseAnonKey =
+      (dotenv.isInitialized ? dotenv.env['SUPABASE_ANON_KEY'] : null) ??
+      const String.fromEnvironment(
+        'SUPABASE_ANON_KEY',
+        defaultValue:
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqd2RqZ2tmcHViZGxjaWRtY2JvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyOTM5MDgsImV4cCI6MjEwMDg2OTkwOH0.WTWrRwcfLHPxYBQqt3YvQX07XXtxd1kdsDJH3X2lK-8',
+      );
 
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
     await Supabase.initialize(
@@ -63,9 +74,7 @@ void main() async {
 
   runApp(
     ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-      ],
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       child: SchedulingApp(firebaseInitialization: firebaseInitialization),
     ),
   );
@@ -73,7 +82,7 @@ void main() async {
 
 class SchedulingApp extends ConsumerStatefulWidget {
   final Future<FirebaseApp> firebaseInitialization;
-  
+
   const SchedulingApp({super.key, required this.firebaseInitialization});
 
   @override
@@ -82,8 +91,9 @@ class SchedulingApp extends ConsumerStatefulWidget {
 
 class _SchedulingAppState extends ConsumerState<SchedulingApp> {
   // Canale per gli audio condivisi verso Scheduling (es. da Memo Vocali).
-  static const _incomingAudioChannel =
-      MethodChannel('scheduling/incoming_audio');
+  static const _incomingAudioChannel = MethodChannel(
+    'scheduling/incoming_audio',
+  );
 
   @override
   void initState() {
@@ -102,8 +112,9 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
     // Avvio a freddo da un file condiviso: recupera l'audio in attesa.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
-        final percorso =
-            await _incomingAudioChannel.invokeMethod<String>('getPendingAudio');
+        final percorso = await _incomingAudioChannel.invokeMethod<String>(
+          'getPendingAudio',
+        );
         if (percorso != null && percorso.isNotEmpty) {
           _gestisciAudioInArrivo(percorso);
         }
@@ -144,6 +155,19 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
         future: widget.firebaseInitialization,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.done) {
+            // Senza accesso Firebase nessun contenuto è visibile:
+            // i dati sono protetti anche dalle regole Firestore.
+            final auth = ref.watch(authStateProvider);
+            final utente = auth.value;
+            if (auth.isLoading) {
+              return Scaffold(
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                body: const Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (utente == null) {
+              return const LoginScreen();
+            }
             if (appChoice == 'scheduling') {
               return const HomeScreen();
             } else if (appChoice == 'sync_diary') {
@@ -159,7 +183,9 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
             }
           }
           // Show a blank screen with theme background while initializing
-          return Scaffold(backgroundColor: Theme.of(context).scaffoldBackgroundColor);
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          );
         },
       ),
     );
