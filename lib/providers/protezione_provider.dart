@@ -57,12 +57,13 @@ final protezioneProvider =
     );
 
 class ProtezioneNotifier extends Notifier<StatoProtezione> {
+  bool _verificaInCorso = false;
+
   @override
   StatoProtezione build() {
     // Lo sblocco vale per tutta la sessione dell'app: il provider non
     // deve essere ricreato uscendo e rientrando nel modulo.
     ref.keepAlive();
-    _carica();
     return const StatoProtezione(
       caricata: false,
       attiva: false,
@@ -72,6 +73,20 @@ class ProtezioneNotifier extends Notifier<StatoProtezione> {
   }
 
   ProtezioneService get _service => ref.read(protezioneServiceProvider);
+
+  /// Legge le impostazioni di protezione dal portachiavi. Va chiamata
+  /// dalla schermata del modulo all'apertura: avviare la lettura da
+  /// qui, e non dalla build del provider, evita che il caricamento
+  /// resti appeso senza mai completarsi.
+  Future<void> verifica() async {
+    if (state.caricata || _verificaInCorso) return;
+    _verificaInCorso = true;
+    try {
+      await _carica();
+    } finally {
+      _verificaInCorso = false;
+    }
+  }
 
   Future<void> _carica() async {
     if (!_service.supportata) {
@@ -87,10 +102,10 @@ class ProtezioneNotifier extends Notifier<StatoProtezione> {
       // Se la lettura del portachiavi fallisce o resta appesa, il
       // modulo deve comunque aprirsi: mai un caricamento infinito.
       final attiva = await _service.protezioneAttiva().timeout(
-        const Duration(seconds: 5),
+        const Duration(seconds: 3),
       );
       final biometria = await _service.biometriaAttiva().timeout(
-        const Duration(seconds: 5),
+        const Duration(seconds: 3),
       );
       state = StatoProtezione(
         caricata: true,
