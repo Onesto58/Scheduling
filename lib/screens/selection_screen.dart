@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/theme_provider.dart';
 import '../providers/app_choice_provider.dart';
+import '../providers/protezione_provider.dart';
 
 class SelectionScreen extends ConsumerWidget {
   const SelectionScreen({super.key});
@@ -10,6 +11,7 @@ class SelectionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeProvider);
     final isDarkMode = themeMode == ThemeMode.dark;
+    final trascrizioniProtette = ref.watch(protezioneProvider).attiva;
 
     return Scaffold(
       body: Container(
@@ -50,7 +52,9 @@ class SelectionScreen extends ConsumerWidget {
                         isDarkMode
                             ? Icons.light_mode_outlined
                             : Icons.dark_mode_outlined,
-                        color: isDarkMode ? Colors.white : const Color(0xFF1E293B),
+                        color: isDarkMode
+                            ? Colors.white
+                            : const Color(0xFF1E293B),
                       ),
                       onPressed: () {
                         ref.read(themeProvider.notifier).toggleTheme();
@@ -63,7 +67,10 @@ class SelectionScreen extends ConsumerWidget {
               // Main Content
               Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24.0,
+                    vertical: 32.0,
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -80,16 +87,21 @@ class SelectionScreen extends ConsumerWidget {
                         child: Icon(
                           Icons.dashboard_customize_rounded,
                           size: 64,
-                          color: isDarkMode ? Colors.indigoAccent : Colors.blueAccent,
+                          color: isDarkMode
+                              ? Colors.indigoAccent
+                              : Colors.blueAccent,
                         ),
                       ),
                       const SizedBox(height: 24),
                       Text(
                         'Seleziona Applicazione',
-                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.5,
-                              color: isDarkMode ? Colors.white : const Color(0xFF0F172A),
+                              color: isDarkMode
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
                             ),
                         textAlign: TextAlign.center,
                       ),
@@ -97,8 +109,10 @@ class SelectionScreen extends ConsumerWidget {
                       Text(
                         'Scegli quale ambiente caricare per iniziare a lavorare',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: isDarkMode ? Colors.white70 : const Color(0xFF475569),
-                            ),
+                          color: isDarkMode
+                              ? Colors.white70
+                              : const Color(0xFF475569),
+                        ),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 48),
@@ -108,14 +122,20 @@ class SelectionScreen extends ConsumerWidget {
                         context: context,
                         title: 'Scheduling App',
                         subtitle: 'Gestione Routine & Compiti',
-                        description: '',// 'Organizza le tue giornate, imposta le sveglie, la preparazione al sonno e traccia le tue abitudini.',
+                        description:
+                            '', // 'Organizza le tue giornate, imposta le sveglie, la preparazione al sonno e traccia le tue abitudini.',
                         icon: Icons.alarm_on_rounded,
                         accentColor: Colors.blue,
                         gradientColors: isDarkMode
                             ? [const Color(0xFF2563EB), const Color(0xFF1D4ED8)]
-                            : [const Color(0xFF3B82F6), const Color(0xFF2563EB)],
+                            : [
+                                const Color(0xFF3B82F6),
+                                const Color(0xFF2563EB),
+                              ],
                         onTap: () {
-                          ref.read(appChoiceProvider.notifier).setAppChoice('scheduling');
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('scheduling');
                         },
                       ),
                       const SizedBox(height: 20),
@@ -131,9 +151,14 @@ class SelectionScreen extends ConsumerWidget {
                         accentColor: const Color(0xFF10B981),
                         gradientColors: isDarkMode
                             ? [const Color(0xFF059669), const Color(0xFF047857)]
-                            : [const Color(0xFF10B981), const Color(0xFF059669)],
+                            : [
+                                const Color(0xFF10B981),
+                                const Color(0xFF059669),
+                              ],
                         onTap: () {
-                          ref.read(appChoiceProvider.notifier).setAppChoice('sync_diary');
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('sync_diary');
                         },
                       ),
                       const SizedBox(height: 20),
@@ -143,14 +168,20 @@ class SelectionScreen extends ConsumerWidget {
                         context: context,
                         title: 'Pianificatore grafico',
                         subtitle: 'Visualizza la tua giornata',
-                        description: '',// 'Pianifica e visualizza le attività svolte durante la giornata con una timeline oraria.',
+                        description:
+                            '', // 'Pianifica e visualizza le attività svolte durante la giornata con una timeline oraria.',
                         icon: Icons.view_timeline_rounded,
                         accentColor: const Color(0xFF8B5CF6),
                         gradientColors: isDarkMode
                             ? [const Color(0xFF7C3AED), const Color(0xFF6D28D9)]
-                            : [const Color(0xFF8B5CF6), const Color(0xFF7C3AED)],
+                            : [
+                                const Color(0xFF8B5CF6),
+                                const Color(0xFF7C3AED),
+                              ],
                         onTap: () {
-                          ref.read(appChoiceProvider.notifier).setAppChoice('pianificatore_grafico');
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('pianificatore_grafico');
                         },
                       ),
                       const SizedBox(height: 20),
@@ -165,9 +196,14 @@ class SelectionScreen extends ConsumerWidget {
                         accentColor: const Color(0xFFF97316),
                         gradientColors: isDarkMode
                             ? [const Color(0xFFEA580C), const Color(0xFFC2410C)]
-                            : [const Color(0xFFF97316), const Color(0xFFEA580C)],
+                            : [
+                                const Color(0xFFF97316),
+                                const Color(0xFFEA580C),
+                              ],
                         onTap: () {
-                          ref.read(appChoiceProvider.notifier).setAppChoice('bobine');
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('bobine');
                         },
                       ),
                       const SizedBox(height: 20),
@@ -176,15 +212,24 @@ class SelectionScreen extends ConsumerWidget {
                       _buildAppCard(
                         context: context,
                         title: 'Trascrizioni',
-                        subtitle: 'Da memo vocale a testo',
+                        subtitle: trascrizioniProtette
+                            ? 'Protetto con PIN'
+                            : 'Da memo vocale a testo',
                         description: '',
-                        icon: Icons.mic_rounded,
+                        icon: trascrizioniProtette
+                            ? Icons.lock_rounded
+                            : Icons.mic_rounded,
                         accentColor: const Color(0xFF0D9488),
                         gradientColors: isDarkMode
                             ? [const Color(0xFF0F766E), const Color(0xFF115E59)]
-                            : [const Color(0xFF14B8A6), const Color(0xFF0D9488)],
+                            : [
+                                const Color(0xFF14B8A6),
+                                const Color(0xFF0D9488),
+                              ],
                         onTap: () {
-                          ref.read(appChoiceProvider.notifier).setAppChoice('trascrizioni');
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('trascrizioni');
                         },
                       ),
                     ],
@@ -263,11 +308,7 @@ class SelectionScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  child: Icon(
-                    icon,
-                    size: 32,
-                    color: Colors.white,
-                  ),
+                  child: Icon(icon, size: 32, color: Colors.white),
                 ),
                 const SizedBox(width: 20),
                 // Text details
@@ -278,10 +319,12 @@ class SelectionScreen extends ConsumerWidget {
                       Text(
                         title,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                              color: isDarkMode ? Colors.white : const Color(0xFF0F172A),
-                            ),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                          color: isDarkMode
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -297,7 +340,9 @@ class SelectionScreen extends ConsumerWidget {
                       Text(
                         description,
                         style: TextStyle(
-                          color: isDarkMode ? Colors.white70 : const Color(0xFF64748B),
+                          color: isDarkMode
+                              ? Colors.white70
+                              : const Color(0xFF64748B),
                           fontSize: 13,
                           height: 1.4,
                         ),
