@@ -45,9 +45,15 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Rete di sicurezza: se la verifica della protezione resta in
-    // attesa oltre 8 secondi, il modulo si apre comunque (senza
-    // protezione per questa sessione) invece di restare bloccato.
+    // La verifica della protezione parte da qui, all'apertura del
+    // modulo. Rete di sicurezza: se resta in attesa oltre 8 secondi,
+    // il modulo si apre comunque (senza protezione per questa
+    // sessione) invece di restare bloccato.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(protezioneProvider.notifier).verifica();
+      }
+    });
     _timerFallback = Timer(const Duration(seconds: 8), () {
       if (mounted) {
         ref.read(protezioneProvider.notifier).forzaFallback();
