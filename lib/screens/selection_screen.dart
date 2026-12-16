@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/theme_provider.dart';
 import '../providers/app_choice_provider.dart';
+import '../providers/auth_provider.dart';
 import '../providers/protezione_provider.dart';
 
 class SelectionScreen extends ConsumerWidget {
@@ -35,31 +36,81 @@ class SelectionScreen extends ConsumerWidget {
         child: SafeArea(
           child: Stack(
             children: [
-              // Top Actions (Theme Toggle)
+              // Top Actions (Theme Toggle, Logout)
               Align(
                 alignment: Alignment.topRight,
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isDarkMode
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : Colors.black.withValues(alpha: 0.05),
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: Icon(
-                        isDarkMode
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        color: isDarkMode
-                            ? Colors.white
-                            : const Color(0xFF1E293B),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: isDarkMode
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.05),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          tooltip: 'Esci dall\'account',
+                          icon: Icon(
+                            Icons.logout_outlined,
+                            color: isDarkMode
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          onPressed: () async {
+                            final conferma = await showDialog<bool>(
+                              context: context,
+                              builder: (dialogContext) => AlertDialog(
+                                title: const Text('Uscire dall\'account?'),
+                                content: const Text(
+                                  'Per rientrare dovrai inserire di nuovo '
+                                  'email e password.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, false),
+                                    child: const Text('Annulla'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, true),
+                                    child: const Text('Esci'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (conferma == true) {
+                              await ref.read(authServiceProvider).esci();
+                            }
+                          },
+                        ),
                       ),
-                      onPressed: () {
-                        ref.read(themeProvider.notifier).toggleTheme();
-                      },
-                    ),
+                      const SizedBox(width: 8),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: isDarkMode
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.05),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          icon: Icon(
+                            isDarkMode
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
+                            color: isDarkMode
+                                ? Colors.white
+                                : const Color(0xFF1E293B),
+                          ),
+                          onPressed: () {
+                            ref.read(themeProvider.notifier).toggleTheme();
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

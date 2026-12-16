@@ -52,6 +52,14 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(protezioneProvider.notifier).verifica();
+        // Audio condiviso arrivato prima che il modulo si aprisse
+        // (ad esempio durante l'accesso): va elaborato ora.
+        final percorso = ref.read(pendingAudioProvider);
+        if (percorso != null) {
+          ref.read(pendingAudioProvider.notifier).consuma();
+          _codaAudioInArrivo.add(percorso);
+          _processaCodaAudio();
+        }
       }
     });
     _timerFallback = Timer(const Duration(seconds: 8), () {
