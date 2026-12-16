@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/trascrizione.dart';
 import '../providers/app_choice_provider.dart';
+import '../providers/protezione_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/trascrizioni_provider.dart';
 import '../services/audio_import_service.dart';
 import '../services/trascrizione_engine.dart';
 import '../utils/trascrizioni_format.dart';
+import 'protezione_settings_screen.dart';
 import 'trascrizione_detail_screen.dart';
+import 'trascrizioni_lock_screen.dart';
 
 const _accent = Color(0xFF0D9488); // Verde acqua, colore del modulo.
 
@@ -20,7 +23,8 @@ class TrascrizioniScreen extends ConsumerStatefulWidget {
   ConsumerState<TrascrizioniScreen> createState() => _TrascrizioniScreenState();
 }
 
-class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
+class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
+    with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   String _query = '';
   StatoTrascrizione? _statoFiltro;
@@ -29,10 +33,35 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
   // Audio condivisi verso Scheduling in attesa di importazione.
   final List<String> _codaAudioInArrivo = [];
 
+  // Istante in cui l'app è andata in background: se la pausa dura più
+  // di un minuto, il modulo protetto si riblocca.
+  DateTime? _inizioPausa;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState stato) {
+    if (stato == AppLifecycleState.paused) {
+      _inizioPausa = DateTime.now();
+    } else if (stato == AppLifecycleState.resumed) {
+      final inizio = _inizioPausa;
+      _inizioPausa = null;
+      if (inizio != null &&
+          DateTime.now().difference(inizio) > const Duration(seconds: 60)) {
+        ref.read(protezioneProvider.notifier).blocca();
+      }
+    }
   }
 
   List<Trascrizione> _filtra(List<Trascrizione> tutte) {
@@ -61,8 +90,9 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
 
   void _mostraMessaggio(String messaggio) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(messaggio)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(messaggio)));
   }
 
   Future<void> _importaAudio() async {
@@ -149,8 +179,17 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
       final id = await ref
           .read(trascrizioniServiceProvider)
           .saveTrascrizione(trascrizione);
-      _mostraMessaggio('Registrazione importata da Memo Vocali.');
-      _apriDettaglio(trascrizione.copyWith(id: id));
+      if (ref.read(protezioneProvider).richiedeSblocco) {
+        // Con il modulo bloccato la registrazione viene importata ma
+        // non aperta: si sblocca prima, poi la si trova in elenco.
+        _mostraMessaggio(
+          'Registrazione importata da Memo Vocali: sblocca il modulo '
+          'per aprirla.',
+        );
+      } else {
+        _mostraMessaggio('Registrazione importata da Memo Vocali.');
+        _apriDettaglio(trascrizione.copyWith(id: id));
+      }
     } catch (e) {
       _mostraMessaggio('Importazione non riuscita: $e');
     } finally {
@@ -320,6 +359,7 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
   Widget build(BuildContext context) {
     final isDarkMode = ref.watch(themeProvider) == ThemeMode.dark;
     final trascrizioniAsync = ref.watch(trascrizioniStreamProvider);
+    final protezione = ref.watch(protezioneProvider);
 
     // Audio condivisi verso Scheduling (ad esempio da Memo Vocali).
     ref.listen<String?>(pendingAudioProvider, (precedente, percorso) {
@@ -328,6 +368,18 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
       _codaAudioInArrivo.add(percorso);
       _processaCodaAudio();
     });
+
+    // Protezione del modulo: finché non è sbloccato si vede solo la
+    // schermata di sblocco, senza alcun contenuto delle trascrizioni.
+    if (!protezione.caricata) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (protezione.richiedeSblocco) {
+      return TrascrizioniLockScreen(
+        onSbloccato: () =>
+            ref.read(protezioneProvider.notifier).segnaSbloccato(),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -349,6 +401,19 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen> {
             icon: const Icon(Icons.tune_rounded),
             tooltip: 'Modello e lingua',
             onPressed: _apriImpostazioni,
+          ),
+          IconButton(
+            icon: Icon(
+              protezione.attiva ? Icons.lock_rounded : Icons.lock_open_rounded,
+            ),
+            tooltip: 'Protezione del modulo',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => const ProtezioneSettingsScreen(),
+                ),
+              );
+            },
           ),
           IconButton(
             icon: Icon(
@@ -764,8 +829,9 @@ class _ImpostazioniTrascrizioneSheetState
           children: [
             Text(
               'Trascrizione automatica',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
             const Text(
@@ -782,8 +848,9 @@ class _ImpostazioniTrascrizioneSheetState
             else ...[
               Text(
                 'Modello',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               for (final modello in ModelloTrascrizione.values)
@@ -798,8 +865,9 @@ class _ImpostazioniTrascrizioneSheetState
               const SizedBox(height: 20),
               Text(
                 'Lingua',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Wrap(
