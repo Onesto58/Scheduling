@@ -372,7 +372,27 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
     // Protezione del modulo: finché non è sbloccato si vede solo la
     // schermata di sblocco, senza alcun contenuto delle trascrizioni.
     if (!protezione.caricata) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text(
+                'Verifica della protezione in corso…',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Lettura delle impostazioni dal portachiavi del '
+                'dispositivo: dura al massimo pochi secondi.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
     }
     if (protezione.richiedeSblocco) {
       return TrascrizioniLockScreen(
@@ -443,7 +463,24 @@ class _TrascrizioniScreenState extends ConsumerState<TrascrizioniScreen>
         label: Text(_importInCorso ? 'Importazione…' : 'Importa audio'),
       ),
       body: trascrizioniAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text(
+                'Caricamento delle trascrizioni…',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Lettura dell\'elenco da Firebase in corso.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
