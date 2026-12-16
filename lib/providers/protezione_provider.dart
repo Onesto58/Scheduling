@@ -76,14 +76,29 @@ class ProtezioneNotifier extends Notifier<StatoProtezione> {
       );
       return;
     }
-    final attiva = await _service.protezioneAttiva();
-    final biometria = await _service.biometriaAttiva();
-    state = StatoProtezione(
-      caricata: true,
-      attiva: attiva,
-      biometriaAttiva: biometria,
-      sbloccato: !attiva,
-    );
+    try {
+      // Se la lettura del portachiavi fallisce o resta appesa, il
+      // modulo deve comunque aprirsi: mai un caricamento infinito.
+      final attiva = await _service.protezioneAttiva().timeout(
+        const Duration(seconds: 5),
+      );
+      final biometria = await _service.biometriaAttiva().timeout(
+        const Duration(seconds: 5),
+      );
+      state = StatoProtezione(
+        caricata: true,
+        attiva: attiva,
+        biometriaAttiva: biometria,
+        sbloccato: !attiva,
+      );
+    } catch (_) {
+      state = const StatoProtezione(
+        caricata: true,
+        attiva: false,
+        biometriaAttiva: false,
+        sbloccato: true,
+      );
+    }
   }
 
   /// Rilegge le impostazioni dopo una modifica nelle impostazioni di
