@@ -144,9 +144,16 @@ public class PdfrxCoregraphicsPlugin: NSObject, FlutterPlugin {
   private func createNewDocument(arguments: Any?, result: @escaping FlutterResult) {
     // Create a truly empty PDF document with no pages
     // PDFDocument() creates an empty document directly.
-    // In the current SDK PDFDocument() is not failable, so no
-    // conditional binding is needed (patched in this local copy).
-    let pdfDocument = PDFDocument()
+    // The `as PDFDocument?` cast keeps this compiling on SDKs where
+    // PDFDocument() is failable and on newer ones where it is not
+    // (patched in this local copy).
+    guard let pdfDocument = PDFDocument() as PDFDocument? else {
+      result(
+        FlutterError(
+          code: "pdf-document-failure", message: "Failed to create empty PDFDocument.", details: nil
+        ))
+      return
+    }
 
     // Register the document
     let handle = nextHandle
@@ -195,13 +202,26 @@ public class PdfrxCoregraphicsPlugin: NSObject, FlutterPlugin {
     }
 
     // Create an empty PDF document.
-    // In the current SDK PDFDocument() and PDFPage() are not failable,
-    // so no conditional binding is needed (patched in this local copy).
-    let pdfDocument = PDFDocument()
+    // The `as PDFDocument?` / `as PDFPage?` casts keep this compiling
+    // on SDKs where these initializers are failable and on newer ones
+    // where they are not (patched in this local copy).
+    guard let pdfDocument = PDFDocument() as PDFDocument? else {
+      result(
+        FlutterError(
+          code: "pdf-document-failure", message: "Failed to create PDFDocument.", details: nil
+        ))
+      return
+    }
 
     // Create a PDF page with the specified dimensions
     let pageRect = CGRect(x: 0, y: 0, width: width, height: height)
-    let pdfPage = PDFPage()
+    guard let pdfPage = PDFPage() as PDFPage? else {
+      result(
+        FlutterError(
+          code: "pdf-page-failure", message: "Failed to create PDF page.", details: nil
+        ))
+      return
+    }
     pdfPage.setBounds(pageRect, for: .mediaBox)
 
     // Create image from JPEG data
