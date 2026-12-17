@@ -1,0 +1,35 @@
+name: pdfium_flutter
+description: Flutter FFI plugin for PDFium integration on Android, iOS, Windows, macOS, and Linux.
+version: 0.2.3
+homepage: https://github.com/espresso3389/pdfrx
+repository: https://github.com/espresso3389/pdfrx/tree/master/packages/pdfium_flutter
+issue_tracker: https://github.com/espresso3389/pdfrx/issues
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.41.0"
+# Copia locale di pdfium_flutter 0.2.3 (vedi dependency_overrides nel
+# pubspec dell'app): la riga "resolution: workspace" dell'originale è
+# rimossa perché il pacchetto è usato come dipendenza path.
+
+dependencies:
+  pdfium_dart: ^0.2.5
+  code_assets:
+  ffi:
+  flutter:
+    sdk: flutter
+  hooks:
+  path:
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints:
+
+# In questa copia locale la sezione flutter.plugin è rimossa del tutto:
+# l'originale dichiarava solo iOS e macOS come ffiPlugin, e su Apple il
+# rendering PDF usa pdfrx_coregraphics (PDFKit di sistema). Senza la
+# dichiarazione di plugin, il framework PDFium non viene scaricato né
+# collegato nella build iOS. Equivale a
+# `dart run pdfrx:remove_darwin_pdfium_modules`, ma in forma
+# committabile (la CI parte da una pub-cache pulita).

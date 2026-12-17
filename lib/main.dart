@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +9,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'firebase_options.dart';
 import 'providers/theme_provider.dart';
 import 'theme/app_theme.dart';
+import 'services/motore_pdf.dart';
 import 'services/notification_service.dart';
 import 'services/quick_actions_service.dart';
 import 'screens/selection_screen.dart';
@@ -29,6 +31,12 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Motore PDF: su iOS/macOS usa PDFKit di sistema invece di PDFium,
+  // che non viene più incluso nella build Apple. Sul web resta il
+  // motore standard di pdfrx (WASM).
+  impostaMotorePdfApple();
+  await pdfrxFlutterInitialize();
 
   // Try loading .env if present (e.g. in local development)
   try {
