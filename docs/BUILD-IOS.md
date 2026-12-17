@@ -27,6 +27,12 @@ che Flutter interpreti un errore Xcode come un Development Team mancante,
 perche `xcodebuild -showBuildSettings` omette i valori vuoti. In questo modo
 Flutter puo mostrare gli errori effettivi del report Xcode.
 
+## Pdfrx
+
+`pdfrx_engine` 0.4.4 e mantenuto in `third_party/pdfrx_engine` per correggere
+la promozione nullable persa dentro la callback di lettura. L'override locale
+mantiene la versione compatibile con `pdfrx` e `pdfrx_coregraphics`.
+
 ## Swift Package Manager
 
 SPM e disattivato (`enable-swift-package-manager: false` in `pubspec.yaml`):

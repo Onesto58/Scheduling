@@ -87,6 +87,11 @@ dependency_overrides:
   # Vedi third_party/pdfrx_coregraphics.
   pdfrx_coregraphics:
     path: third_party/pdfrx_coregraphics
+  # pdfrx_engine 0.4.4 cattura una cache nullable in una callback; Dart
+  # perde la promozione del tipo dentro la closure. La copia locale conserva
+  # la versione bloccata e usa un riferimento non nullable nella callback.
+  pdfrx_engine:
+    path: third_party/pdfrx_engine
 
 dev_dependencies:
   flutter_test:

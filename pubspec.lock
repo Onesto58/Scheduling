@@ -1030,10 +1030,9 @@ packages:
   pdfrx_engine:
     dependency: transitive
     description:
-      name: pdfrx_engine
-      sha256: "80a1facaf8f587fb2592b53d424a6dc61f74e26c009395f8e52da7d3d3b6b1e6"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/pdfrx_engine"
+      relative: true
+    source: path
     version: "0.4.4"
   petitparser:
     dependency: transitive
