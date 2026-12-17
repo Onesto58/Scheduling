@@ -90,6 +90,13 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
 
+  # Swift Package Manager disattivato: con SPM attivo la build iOS senza
+  # firma (IPA per AltStore) fallisce perché Xcode richiede un Development
+  # Team per firmare i framework SPM. Con CocoaPods la build senza firma
+  # funziona come prima; tutti i plugin usati forniscono ancora il podspec.
+  config:
+    enable-swift-package-manager: false
+
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
