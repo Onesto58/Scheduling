@@ -41,7 +41,7 @@ dependencies:
   cloud_firestore: ^6.2.0
   supabase_flutter: ^2.8.3
   firebase_auth: ^6.3.0
-  flutter_local_notifications: ^21.0.0
+  flutter_local_notifications: ^23.2.0
   intl: ^0.20.2
   google_fonts: ^8.0.2
   timezone: ^0.11.0
@@ -61,10 +61,21 @@ dependencies:
   local_auth: ^3.0.4
   flutter_secure_storage: ^11.2.0
   crypto: ^3.0.8
+  # Modulo Libri: analisi dei formati ebook (EPUB, MOBI, AZW3, FB2, PDF,
+  # DOCX, ...), visualizzazione delle pagine PDF, lettura dell'HTML dei
+  # capitoli, miniature delle copertine e schermo sempre acceso durante
+  # la lettura parola per parola.
+  unseal: ^1.3.0
+  pdfrx: ^2.4.5
+  html: ^0.15.8
+  image: ^4.3.0
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Nei test costruisce un EPUB campione da dare in pasto al parser.
+  archive: ^4.0.0
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

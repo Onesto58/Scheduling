@@ -283,6 +283,28 @@ class SelectionScreen extends ConsumerWidget {
                               .setAppChoice('trascrizioni');
                         },
                       ),
+                      const SizedBox(height: 20),
+
+                      // Card 6: Libri (lettura a pagine e parola per parola)
+                      _buildAppCard(
+                        context: context,
+                        title: 'Libri',
+                        subtitle: 'Leggi anche parola per parola',
+                        description: '',
+                        icon: Icons.menu_book_rounded,
+                        accentColor: const Color(0xFFD97706),
+                        gradientColors: isDarkMode
+                            ? [const Color(0xFFB45309), const Color(0xFF92400E)]
+                            : [
+                                const Color(0xFFF59E0B),
+                                const Color(0xFFD97706),
+                              ],
+                        onTap: () {
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('libri');
+                        },
+                      ),
                     ],
                   ),
                 ),
