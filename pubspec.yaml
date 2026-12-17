@@ -82,6 +82,11 @@ dependency_overrides:
   # (su Apple si usa pdfrx_coregraphics). Vedi third_party/pdfium_flutter.
   pdfium_flutter:
     path: third_party/pdfium_flutter
+  # Copia locale di pdfrx_coregraphics con la compilazione Swift
+  # corretta per l'SDK attuale (PDFDocument()/PDFPage() non fallibili).
+  # Vedi third_party/pdfrx_coregraphics.
+  pdfrx_coregraphics:
+    path: third_party/pdfrx_coregraphics
 
 dev_dependencies:
   flutter_test:

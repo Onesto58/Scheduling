@@ -1023,10 +1023,9 @@ packages:
   pdfrx_coregraphics:
     dependency: "direct main"
     description:
-      name: pdfrx_coregraphics
-      sha256: a9606a591e47ddddd356c7dfdf68023c8050ed67c8fc39690ebd2b592008a06a
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/pdfrx_coregraphics"
+      relative: true
+    source: path
     version: "0.2.2"
   pdfrx_engine:
     dependency: transitive
