@@ -1,5 +1,8 @@
 # scheduling
 
+[![Build iOS (Unsigned for AltStore)](https://github.com/Onesto58/Scheduling/actions/workflows/build_ios.yml/badge.svg)](https://github.com/Onesto58/Scheduling/actions/workflows/build_ios.yml)
+[![Build and Deploy to GitHub Pages](https://github.com/Onesto58/Scheduling/actions/workflows/deploy.yml/badge.svg)](https://github.com/Onesto58/Scheduling/actions/workflows/deploy.yml)
+
 A new Flutter project.
 
 ## Getting Started now
