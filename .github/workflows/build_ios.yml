@@ -14,8 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scegli-runner:
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.scegli.outputs.runner }}
+    steps:
+      - id: scegli
+        run: |
+          ORA=$(TZ=Europe/Rome date +%H)
+          if [ "$ORA" -ge 2 ] && [ "$ORA" -lt 15 ]; then
+            echo "runner=macos-latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "runner=macos-15-intel" >> "$GITHUB_OUTPUT"
+          fi
   build:
-    runs-on: macos-15-intel
+    needs: scegli-runner
+    runs-on: ${{ needs.scegli-runner.outputs.runner }}
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
