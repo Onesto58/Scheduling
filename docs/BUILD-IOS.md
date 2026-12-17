@@ -21,13 +21,11 @@ rilanciare la build (nuovo push o "Re-run jobs").
 
 La build usa `flutter build ios --release --no-codesign`: Flutter disattiva
 la firma per tutti i target (`CODE_SIGNING_ALLOWED=NO`). Il target Runner
-usa firma manuale con identita vuota e `DEVELOPMENT_TEAM = ""` esplicito.
-
-Nota: senza la chiave `DEVELOPMENT_TEAM`, quando una build fallisce senza
-errori leggibili nel report di Xcode, Flutter mostra solo il messaggio
-generico "Building a deployable iOS app requires a selected Development
-Team" e nasconde l'errore vero. Con la chiave presente (anche vuota),
-Flutter stampa l'output reale di Xcode ("Xcode's output").
+usa firma manuale, identita vuota e `DEVELOPMENT_TEAM = "UNSIGNED"` come
+placeholder non vuoto. Il placeholder non abilita la firma: serve a evitare
+che Flutter interpreti un errore Xcode come un Development Team mancante,
+perche `xcodebuild -showBuildSettings` omette i valori vuoti. In questo modo
+Flutter puo mostrare gli errori effettivi del report Xcode.
 
 ## Swift Package Manager
 
