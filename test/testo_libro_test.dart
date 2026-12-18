@@ -276,4 +276,77 @@ void main() {
       expect(grandi.length, greaterThanOrEqualTo(piccole.length));
     });
   });
+
+  group('parolaDopoCambioPagina', () {
+    test('cambio manuale: parola in pagina resta', () {
+      expect(
+        parolaDopoCambioPagina(
+          parolaCorrente: 150,
+          destinazioneSalto: null,
+          parolaInizialePagina: 100,
+          parolaFinalePagina: 200,
+        ),
+        150,
+      );
+    });
+
+    test('cambio manuale: parola fuori pagina diventa la prima della pagina',
+        () {
+      expect(
+        parolaDopoCambioPagina(
+          parolaCorrente: 50,
+          destinazioneSalto: null,
+          parolaInizialePagina: 100,
+          parolaFinalePagina: 200,
+        ),
+        100,
+      );
+    });
+
+    test('salto programmatico: pagina intermedia non sposta la posizione', () {
+      expect(
+        parolaDopoCambioPagina(
+          parolaCorrente: 250,
+          destinazioneSalto: 250,
+          parolaInizialePagina: 100,
+          parolaFinalePagina: 200,
+        ),
+        isNull,
+      );
+    });
+
+    test('salto programmatico: pagina di destinazione conferma la parola',
+        () {
+      expect(
+        parolaDopoCambioPagina(
+          parolaCorrente: 250,
+          destinazioneSalto: 250,
+          parolaInizialePagina: 200,
+          parolaFinalePagina: 300,
+        ),
+        250,
+      );
+    });
+
+    test('salto programmatico all indietro: transito e arrivo', () {
+      expect(
+        parolaDopoCambioPagina(
+          parolaCorrente: 120,
+          destinazioneSalto: 120,
+          parolaInizialePagina: 200,
+          parolaFinalePagina: 300,
+        ),
+        isNull,
+      );
+      expect(
+        parolaDopoCambioPagina(
+          parolaCorrente: 120,
+          destinazioneSalto: 120,
+          parolaInizialePagina: 100,
+          parolaFinalePagina: 200,
+        ),
+        120,
+      );
+    });
+  });
 }
