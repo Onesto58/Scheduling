@@ -655,6 +655,30 @@ class Impaginatore {
   }
 }
 
+/// Decide la parola corrente dopo un cambio pagina nella vista testo.
+///
+/// Senza salto programmatico ([destinazioneSalto] nullo) la posizione segue
+/// la pagina mostrata: resta la parola corrente se è in pagina, altrimenti
+/// diventa la prima parola della pagina.
+///
+/// Durante un salto programmatico verso [destinazioneSalto] (ad esempio il
+/// ritorno dalla lettura parola per parola), le pagine attraversate
+/// dall'animazione non devono spostare la posizione: ritorna null finché la
+/// pagina mostrata non contiene la destinazione, poi ritorna la destinazione.
+int? parolaDopoCambioPagina({
+  required int parolaCorrente,
+  required int? destinazioneSalto,
+  required int parolaInizialePagina,
+  required int parolaFinalePagina,
+}) {
+  bool inPagina(int parola) =>
+      parola >= parolaInizialePagina && parola < parolaFinalePagina;
+  if (destinazioneSalto != null) {
+    return inPagina(destinazioneSalto) ? destinazioneSalto : null;
+  }
+  return inPagina(parolaCorrente) ? parolaCorrente : parolaInizialePagina;
+}
+
 /// La pagina (indice in [pagine]) che contiene la parola [parola].
 int paginaDiParola(List<PaginaLibro> pagine, int parola) {
   var inizio = 0;

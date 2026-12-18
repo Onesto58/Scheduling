@@ -63,6 +63,11 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
   /// lettura veloce).
   int? _parolaEvidenziata;
 
+  /// Destinazione di un salto programmatico in corso nella vista testo.
+  /// Finché è impostata, le pagine attraversate dall'animazione non
+  /// spostano la posizione di lettura.
+  int? _parolaDestinazioneSalto;
+
   // Impaginazione del testo.
   List<PaginaLibro>? _pagine;
   String _chiaveImpaginazione = '';
@@ -188,19 +193,46 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
         }
       } else if (_pagine != null && _pageController != null) {
         final pagina = paginaDiParola(_pagine!, destinazione);
-        if ((pagina - _paginaTesto).abs() <= 2) {
-          unawaited(
-            _pageController!.animateToPage(
-              pagina,
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOut,
-            ),
-          );
-        } else {
-          _pageController!.jumpToPage(pagina);
+        if (pagina != _paginaTesto) {
+          _parolaDestinazioneSalto = destinazione;
+          if ((pagina - _paginaTesto).abs() <= 2) {
+            unawaited(
+              _pageController!
+                  .animateToPage(
+                    pagina,
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOut,
+                  )
+                  .whenComplete(_completaSaltoTesto),
+            );
+          } else {
+            _pageController!.jumpToPage(pagina);
+          }
         }
       }
     }
+    _programmaSalvataggio();
+  }
+
+  /// Chiude un salto programmatico nella vista testo quando l'animazione
+  /// finisce: se la pagina di destinazione non è stata raggiunta (ad esempio
+  /// l'utente ha interrotto l'animazione), allinea la posizione alla pagina
+  /// effettivamente mostrata.
+  void _completaSaltoTesto() {
+    if (!mounted || _parolaDestinazioneSalto == null || _pagine == null) {
+      return;
+    }
+    setState(() {
+      _parolaDestinazioneSalto = null;
+      final paginaLibro = _pagine![_paginaTesto];
+      final inPagina =
+          _parolaCorrente >= paginaLibro.parolaIniziale &&
+          _parolaCorrente < paginaLibro.parolaFinale;
+      if (!inPagina) {
+        _parolaCorrente = paginaLibro.parolaIniziale;
+        _parolaEvidenziata = null;
+      }
+    });
     _programmaSalvataggio();
   }
 
@@ -617,12 +649,24 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
                       setState(() {
                         _paginaTesto = pagina;
                         final paginaLibro = pagine[pagina];
-                        final ancoraInPagina =
-                            _parolaCorrente >= paginaLibro.parolaIniziale &&
-                            _parolaCorrente < paginaLibro.parolaFinale;
-                        if (!ancoraInPagina) {
-                          _parolaCorrente = paginaLibro.parolaIniziale;
-                          _parolaEvidenziata = null;
+                        final nuova = parolaDopoCambioPagina(
+                          parolaCorrente: _parolaCorrente,
+                          destinazioneSalto: _parolaDestinazioneSalto,
+                          parolaInizialePagina: paginaLibro.parolaIniziale,
+                          parolaFinalePagina: paginaLibro.parolaFinale,
+                        );
+                        if (nuova == null) {
+                          // Salto programmatico in transito: la parola
+                          // resta quella di destinazione.
+                        } else if (_parolaDestinazioneSalto != null) {
+                          _parolaCorrente = nuova;
+                          _parolaEvidenziata = nuova;
+                          _parolaDestinazioneSalto = null;
+                        } else {
+                          if (nuova != _parolaCorrente) {
+                            _parolaEvidenziata = null;
+                          }
+                          _parolaCorrente = nuova;
                         }
                       });
                       _programmaSalvataggio();
@@ -711,6 +755,8 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     if (pagine == null || _pageController == null) return;
     final destinazione = (_paginaTesto + direzione).clamp(0, pagine.length - 1);
     if (destinazione == _paginaTesto) return;
+    // Navigazione manuale: annulla un eventuale salto programmatico.
+    _parolaDestinazioneSalto = null;
     unawaited(
       _pageController!.animateToPage(
         destinazione,
