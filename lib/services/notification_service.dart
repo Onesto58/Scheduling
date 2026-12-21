@@ -30,6 +30,8 @@ class NotificationService {
     ),
     iOS: DarwinNotificationDetails(
       presentAlert: true,
+      presentBanner: true,
+      presentList: true,
       presentBadge: true,
       presentSound: true,
     ),
@@ -47,6 +49,11 @@ class NotificationService {
           requestAlertPermission: true,
           requestBadgePermission: true,
           requestSoundPermission: true,
+          defaultPresentAlert: true,
+          defaultPresentBanner: true,
+          defaultPresentList: true,
+          defaultPresentBadge: true,
+          defaultPresentSound: true,
         );
 
     const InitializationSettings initializationSettings =
@@ -119,6 +126,61 @@ class NotificationService {
       notificationDetails: _dettagli,
       payload: payloadSeguiIntervalli,
     );
+  }
+
+  /// Programma una notifica di prova tra [secondi] secondi: serve a
+  /// verificare la consegna vera a telefono bloccato, che è il caso
+  /// degli intervalli seguiti con lo schermo spento.
+  Future<void> scheduleTestNotification({int secondi = 10}) async {
+    final quando = DateTime.now().add(Duration(seconds: secondi));
+    await _notificationsPlugin.zonedSchedule(
+      id: _idNotificaProva + 1,
+      title: 'Notifica di prova',
+      body: 'Arrivata a telefono bloccato: le notifiche funzionano.',
+      scheduledDate: tz.TZDateTime.from(quando, tz.local),
+      notificationDetails: _dettagli,
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      payload: payloadSeguiIntervalli,
+    );
+  }
+
+  /// Stato attuale del permesso notifiche, senza chiedere nulla.
+  /// Ritorna null se la piattaforma non espone lo stato (web).
+  Future<bool?> notificationsEnabled() async {
+    try {
+      final ios = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      if (ios != null) {
+        final opzioni = await ios.checkPermissions();
+        return opzioni?.isEnabled;
+      }
+      final android = _notificationsPlugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android != null) {
+        return await android.areNotificationsEnabled();
+      }
+    } catch (_) {
+      // Stato non leggibile: la diagnosi in app lo segnalerà.
+    }
+    return null;
+  }
+
+  /// Quante notifiche della sessione a schermo intero risultano
+  /// programmate nel sistema in questo momento.
+  Future<int> pendingSessionNotificationsCount() async {
+    try {
+      final richieste = await _notificationsPlugin
+          .pendingNotificationRequests();
+      return richieste
+          .where((r) => r.id >= _baseSessione && r.id < _baseSessione + 120)
+          .length;
+    } catch (_) {
+      return 0;
+    }
   }
 
   // ------------------------------------------------------------------

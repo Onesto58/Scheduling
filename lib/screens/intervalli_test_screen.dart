@@ -23,6 +23,25 @@ class _IntervalliTestScreenState extends ConsumerState<IntervalliTestScreen> {
   final Map<String, TextEditingController> _durataControllers = {};
   final Map<String, String> _unita = {}; // 'sec' oppure 'min'
   bool _avvioInCorso = false;
+  bool? _permessoNotifiche;
+  int _notificheProgrammate = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _aggiornaDiagnosi();
+  }
+
+  Future<void> _aggiornaDiagnosi() async {
+    final permesso = await NotificationService().notificationsEnabled();
+    final programmate = await NotificationService()
+        .pendingSessionNotificationsCount();
+    if (!mounted) return;
+    setState(() {
+      _permessoNotifiche = permesso;
+      _notificheProgrammate = programmate;
+    });
+  }
 
   @override
   void dispose() {
@@ -117,29 +136,58 @@ class _IntervalliTestScreenState extends ConsumerState<IntervalliTestScreen> {
         context,
         MaterialPageRoute(builder: (_) => const SeguiIntervalliScreen()),
       );
+      await _aggiornaDiagnosi();
     } finally {
       if (mounted) setState(() => _avvioInCorso = false);
     }
   }
 
-  Future<void> _notificaDiProva() async {
+  Future<bool> _verificaPermesso() async {
     final concessi = await NotificationService().requestPermissions();
-    if (!mounted) return;
+    await _aggiornaDiagnosi();
+    if (!mounted) return false;
     if (!concessi) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
+          duration: Duration(seconds: 8),
           content: Text(
-            'Permesso notifiche non concesso: controlla le Impostazioni del telefono.',
+            'Permesso notifiche non concesso. iOS non lo richiede una '
+            'seconda volta: apri Impostazioni > Notifiche > Scheduling '
+            'e attiva "Consenti notifiche" con banner e schermata di blocco.',
           ),
         ),
       );
-      return;
+      return false;
     }
+    return true;
+  }
+
+  Future<void> _notificaDiProva() async {
+    if (!await _verificaPermesso()) return;
     await NotificationService().showTestNotification();
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Notifica di prova inviata')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Notifica immediata inviata: deve comparire in alto come banner.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _notificaDiProvaRitardata() async {
+    if (!await _verificaPermesso()) return;
+    await NotificationService().scheduleTestNotification(secondi: 10);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        duration: Duration(seconds: 6),
+        content: Text(
+          'Notifica programmata tra 10 secondi: blocca il telefono e '
+          'controlla che arrivi sulla schermata di blocco.',
+        ),
+      ),
+    );
   }
 
   Future<void> _ripristinaPreset() async {
@@ -265,10 +313,61 @@ class _IntervalliTestScreenState extends ConsumerState<IntervalliTestScreen> {
             onChanged: (v) => _salva(config.copyWith(schermoSempreAcceso: v)),
           ),
           const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Diagnosi notifiche',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh),
+                        tooltip: 'Aggiorna diagnosi',
+                        onPressed: _aggiornaDiagnosi,
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Permesso: ${_permessoNotifiche == null
+                        ? 'non leggibile su questa piattaforma'
+                        : _permessoNotifiche!
+                        ? 'concesso'
+                        : 'NON concesso'}',
+                  ),
+                  Text(
+                    'Notifiche della sessione programmate: $_notificheProgrammate',
+                  ),
+                  if (_permessoNotifiche == false) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Per concederlo: Impostazioni > Notifiche > '
+                      'Scheduling > attiva "Consenti notifiche" con '
+                      'banner e schermata di blocco. iOS non mostra '
+                      'la richiesta una seconda volta.',
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _notificaDiProva,
             icon: const Icon(Icons.notifications_outlined),
-            label: const Text('Invia notifica di prova'),
+            label: const Text('Notifica di prova immediata'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _notificaDiProvaRitardata,
+            icon: const Icon(Icons.lock_clock_outlined),
+            label: const Text('Notifica tra 10 secondi (blocca il telefono)'),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
