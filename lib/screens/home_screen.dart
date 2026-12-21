@@ -4,8 +4,11 @@ import '../providers/theme_provider.dart';
 import '../providers/routine_provider.dart';
 import '../providers/cache_provider.dart';
 import '../providers/app_choice_provider.dart';
+import '../providers/intervalli_provider.dart';
 import '../models/routine.dart';
 import 'routine_detail_screen.dart';
+import 'intervalli_test_screen.dart';
+import 'segui_intervalli_screen.dart';
 import 'package:intl/intl.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -17,6 +20,7 @@ class HomeScreen extends ConsumerWidget {
     final isDarkMode = ref.watch(themeProvider) == ThemeMode.dark;
     // Keep cache active
     ref.watch(routinesCacheProvider);
+    final sessione = ref.watch(sessioneIntervalliProvider);
 
     return Scaffold(
       body: CustomScrollView(
@@ -27,6 +31,18 @@ class HomeScreen extends ConsumerWidget {
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.timer_outlined),
+                tooltip: 'Prova intervalli a schermo intero',
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const IntervalliTestScreen(),
+                    ),
+                  );
+                },
+              ),
               IconButton(
                 icon: Icon(
                   isDarkMode
@@ -46,6 +62,30 @@ class HomeScreen extends ConsumerWidget {
               ),
             ],
           ),
+          if (sessione != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Card(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  child: ListTile(
+                    leading: const Icon(Icons.play_circle_fill),
+                    title: Text('Sessione in corso: ${sessione.titolo}'),
+                    subtitle: const Text(
+                      'Tocca per tornare allo schermo intero',
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const SeguiIntervalliScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
           routinesAsync.when(
             skipLoadingOnReload: true,
             data: (routines) => _buildRoutineList(context, routines),
