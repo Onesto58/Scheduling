@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/sync_appointment.dart';
-import '../services/sync_supabase_service.dart';
+import '../services/psico_firestore_service.dart';
 
 final syncServiceProvider = Provider((ref) {
   ref.keepAlive();
-  return SyncSupabaseService();
+  return PsicoFirestoreService();
 });
 
 final syncAppointmentsStreamProvider =
@@ -24,7 +24,7 @@ final syncAppointmentActionsProvider = Provider((ref) {
 class SyncAppointmentActions {
   SyncAppointmentActions(this._service);
 
-  final SyncSupabaseService _service;
+  final PsicoFirestoreService _service;
 
   Future<void> updateAppointment(SyncAppointment updated) async {
     await _service.saveAppointment(updated);

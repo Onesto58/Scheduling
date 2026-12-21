@@ -15,6 +15,7 @@ import 'services/quick_actions_service.dart';
 import 'screens/selection_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/sync_diary_home_screen.dart';
+import 'screens/psico_migrazione_gate.dart';
 import 'screens/pianificatore_grafico_screen.dart';
 import 'screens/bobine_screen.dart';
 import 'screens/libri_screen.dart';
@@ -191,7 +192,9 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
             if (appChoice == 'scheduling') {
               return const HomeScreen();
             } else if (appChoice == 'sync_diary') {
-              return const SyncDiaryHomeScreen();
+              // Prima di mostrare Psico, la migrazione una tantum
+              // sposta i dati da Supabase a Firestore (dopo il login).
+              return const PsicoMigrazioneGate(child: SyncDiaryHomeScreen());
             } else if (appChoice == 'pianificatore_grafico') {
               return const PianificatoreGraficoScreen();
             } else if (appChoice == 'bobine') {

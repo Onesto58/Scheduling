@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/sync_recurrence.dart';
 import '../models/sync_appointment.dart';
-import '../services/sync_supabase_service.dart';
+import '../services/psico_firestore_service.dart';
 import 'sync_appointment_provider.dart';
 
 class SyncRecurrenceState {
@@ -83,7 +83,7 @@ final syncRecurrenceActionsProvider = Provider((ref) {
 class SyncRecurrenceActions {
   SyncRecurrenceActions(this._service, this._appointmentActions, this._ref);
 
-  final SyncSupabaseService _service;
+  final PsicoFirestoreService _service;
   final SyncAppointmentActions _appointmentActions;
   final Ref _ref;
 

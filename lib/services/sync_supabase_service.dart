@@ -17,6 +17,37 @@ class SyncSupabaseService {
   static const String recurrencesTable = 'db_psi_recurrences';
   static const String priceRulesTable = 'db_psi_price_rules';
 
+  /// Legge tutte le righe grezze di una tabella, in ordine di ID.
+  ///
+  /// Usata solo dalla migrazione una tantum verso Firestore: le righe
+  /// includono anche colonne non presenti nei modelli (es. created_at).
+  Future<List<Map<String, dynamic>>> leggiTabellaPerMigrazione(
+    String tabella,
+  ) async {
+    final client = _client;
+    if (client == null) {
+      throw Exception(
+        'Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.',
+      );
+    }
+    final righe = <Map<String, dynamic>>[];
+    const dimensionePagina = 1000;
+    var offset = 0;
+    while (true) {
+      final pagina = await client
+          .from(tabella)
+          .select()
+          .order('id', ascending: true)
+          .range(offset, offset + dimensionePagina - 1);
+      for (final riga in pagina) {
+        righe.add(Map<String, dynamic>.from(riga));
+      }
+      if (pagina.length < dimensionePagina) break;
+      offset += dimensionePagina;
+    }
+    return righe;
+  }
+
   // --- Appointments ---
   Stream<List<SyncAppointment>> getAppointments() {
     final client = _client;
@@ -35,7 +66,11 @@ class SyncSupabaseService {
 
   Future<String> saveAppointment(SyncAppointment appointment) async {
     final client = _client;
-    if (client == null) throw Exception('Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.');
+    if (client == null) {
+      throw Exception(
+        'Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.',
+      );
+    }
 
     final map = appointment.toMap();
     if (map['recurrence_id'] != null && map['recurrence_id'] is String) {
@@ -81,7 +116,11 @@ class SyncSupabaseService {
 
   Future<String> savePayment(SyncPayment payment) async {
     final client = _client;
-    if (client == null) throw Exception('Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.');
+    if (client == null) {
+      throw Exception(
+        'Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.',
+      );
+    }
 
     final map = payment.toMap();
     if (payment.id.isEmpty) {
@@ -116,7 +155,11 @@ class SyncSupabaseService {
 
   Future<String> saveRecurrence(SyncRecurrence recurrence) async {
     final client = _client;
-    if (client == null) throw Exception('Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.');
+    if (client == null) {
+      throw Exception(
+        'Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.',
+      );
+    }
 
     final map = recurrence.toMap();
     if (recurrence.id.isEmpty) {
@@ -151,7 +194,11 @@ class SyncSupabaseService {
 
   Future<String> savePriceRule(SyncPriceRule rule) async {
     final client = _client;
-    if (client == null) throw Exception('Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.');
+    if (client == null) {
+      throw Exception(
+        'Supabase non è stato inizializzato. Verificare le chiavi SUPABASE_URL e SUPABASE_ANON_KEY.',
+      );
+    }
 
     final map = rule.toMap();
     if (map['recurrence_id'] != null && map['recurrence_id'] is String) {
