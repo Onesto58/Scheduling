@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -12,6 +13,14 @@ import UIKit
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    // Necessario perché iOS mostri le notifiche locali anche mentre
+    // l'app è in primo piano e gestisca il tocco sulle notifiche:
+    // senza delegato, le notifiche in primo piano vengono soppresse
+    // in silenzio. FlutterAppDelegate inoltra gli eventi ai plugin.
+    if #available(iOS 10.0, *) {
+      UNUserNotificationCenter.current().delegate =
+        self as? UNUserNotificationCenterDelegate
+    }
     let result = super.application(
       application,
       didFinishLaunchingWithOptions: launchOptions
