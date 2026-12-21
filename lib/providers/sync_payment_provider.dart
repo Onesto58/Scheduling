@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/sync_payment.dart';
 import '../models/sync_appointment.dart';
-import '../services/sync_supabase_service.dart';
+import '../services/psico_firestore_service.dart';
 import 'sync_appointment_provider.dart';
 
 final syncPaymentsStreamProvider = StreamProvider<List<SyncPayment>>((ref) {
@@ -23,7 +23,7 @@ final syncPaymentActionsProvider = Provider((ref) {
 class SyncPaymentActions {
   SyncPaymentActions(this._service, this._appointmentActions);
 
-  final SyncSupabaseService _service;
+  final PsicoFirestoreService _service;
   final SyncAppointmentActions _appointmentActions;
 
   Future<String> registerPayment({
