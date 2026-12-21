@@ -1,0 +1,5 @@
+// Solo le variabili Flutter (nome/numero versione da pubspec):
+// niente xcconfig dei Pods, altrimenti l'estensione eredita
+// OTHER_LDFLAGS con le librerie dei plugin e il link fallisce
+// con simboli Flutter non definiti.
+#include "../Flutter/Generated.xcconfig"

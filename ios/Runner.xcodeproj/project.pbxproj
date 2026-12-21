@@ -81,6 +81,7 @@
 		D624048F6DFB48B19DEBFF76 /* IntervalliLiveActivityBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalliLiveActivityBundle.swift; sourceTree = "<group>"; };
 		91D0DEDA83004D20AD155732 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C4C9DC83678E497A837A5D38 /* IntervalliLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = IntervalliLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3F8A1B2C4D5E6F708192A3B4 /* IntervalliLiveActivity.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = IntervalliLiveActivity.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -162,6 +163,7 @@
 				D624048F6DFB48B19DEBFF76 /* IntervalliLiveActivityBundle.swift */,
 				07D25C2DFD8D4408BF463E6A /* IntervalliAttributes.swift */,
 				91D0DEDA83004D20AD155732 /* Info.plist */,
+				3F8A1B2C4D5E6F708192A3B4 /* IntervalliLiveActivity.xcconfig */,
 			);
 			path = IntervalliLiveActivity;
 			sourceTree = "<group>";
@@ -696,7 +698,7 @@
 		};
 		E0194AA98B574329B9B0DB74 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			baseConfigurationReference = 3F8A1B2C4D5E6F708192A3B4 /* IntervalliLiveActivity.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
@@ -726,7 +728,7 @@
 		};
 		AD4CAB5006BB46BCB82DFE73 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			baseConfigurationReference = 3F8A1B2C4D5E6F708192A3B4 /* IntervalliLiveActivity.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
@@ -754,7 +756,7 @@
 		};
 		CC3573B8762A4640AF5D48D9 /* Profile */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
+			baseConfigurationReference = 3F8A1B2C4D5E6F708192A3B4 /* IntervalliLiveActivity.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGNING_ALLOWED = NO;
