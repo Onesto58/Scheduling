@@ -1510,15 +1510,15 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   abseil: a05cc83bf02079535e17169a73c5be5ba47f714b
-  app_links: 6d01271b3907b0ee7325c5297c75d697c4226c4d
-  audio_session: 19e9480dbdd4e5f6c4543826b2e8b0e4ab6145fe
+  app_links: a754cbec3c255bd4bbb4d236ecc06f28cd9a7ce8
+  audio_session: 9bb7f6c970f21241b19f5a3658097ae459681ba0
   BoringSSL-GRPC: dded2a44897e45f28f08ae87a55ee4bcd19bc508
-  cloud_firestore: e9fb4a8542f2a95445eaf99b3190fb6da9c0419f
-  ffmpeg_kit_flutter_new_min: 8e749b3fe0c995c2ae08a8aa69ee7cdb1b432ee5
-  file_picker_darwin: 27e043831d68462d54f1c40e724b1f53c9d1e8be
+  cloud_firestore: 9233f35ca10ef27d5e5131f930507d00d5bc794d
+  ffmpeg_kit_flutter_new_min: 2d44c39c41f0c8e25681e17183f62724f3c4fc22
+  file_picker_darwin: 4c2b9a50ea44cb3b071381ea0cf48591bdd80251
   Firebase: a8539b633d474fbeb654c7043f9c1649e274045b
-  firebase_auth: 92f24182be81073cb370710ad6f754932415a99b
-  firebase_core: ee2e6c050e05882c2453c21efd082627351c9d38
+  firebase_auth: 219da41caaff7c485ff48eb463eb04710b18bcfa
+  firebase_core: 1c1e250a77e2df9e80bb8bf0875c8b427044a697
   FirebaseAppCheckInterop: 5083c9acf65f206832fe659e1c676b7bc3d55e8a
   FirebaseAuth: 6d1d4e5875d93f82e669bee6b05a70a642025b58
   FirebaseAuthInterop: 0778f5f24d6cccd6d67ef45832fe9c67a0b944ea
@@ -1529,26 +1529,26 @@ SPEC CHECKSUMS:
   FirebaseFirestoreInternal: dd4800b1a2f0ca15c496092e9eaf037e89e34281
   FirebaseSharedSwift: 3f5c2758484d32099d693f269f110d3249c3f7e3
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
-  flutter_local_notifications: eda81afddbf18f8589f6ec069ce593c4c6378769
-  flutter_secure_storage_darwin: 79a377dfb00a246ccab2c64fe79d4d78c89e0fbc
+  flutter_local_notifications: 643a3eda1ce1c0599413ca31672536d423dee214
+  flutter_secure_storage_darwin: 46e401699982ee74142909676535e0f6a7321e58
   GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
   "gRPC-C++": cc207623316fb041a7a3e774c252cf68a058b9e8
   gRPC-Core: 860978b7db482de8b4f5e10677216309b5ff6330
   GTMSessionFetcher: a6d2b2aa203485893d4511ff64642dc811f7c09f
-  just_audio: a42c63806f16995daf5b219ae1d679deb76e6a79
+  just_audio: 4e391f57b79cad2b0674030a00453ca5ce817eed
   leveldb-library: cc8b8f8e013647a295ad3f8cd2ddf49a6f19be19
-  local_auth_darwin: 63c73d6d28cc3e239be2b6aa460ea6e317cd5100
+  local_auth_darwin: c3ee6cce0a8d56be34c8ccb66ba31f7f180aaebb
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
-  package_info_plus: c0502532a26c7662a62a356cebe2692ec5fe4ec4
-  pdfrx_coregraphics: 92c3b1b021af86704511861741e8b523d60b80b5
-  quick_actions_ios: b49ed09d6362da1bf520dacc204661978a8fc5c2
+  package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
+  pdfrx_coregraphics: bb4e86c83c650a6855274033e2717333e05e339b
+  quick_actions_ios: 500fcc11711d9f646739093395c4ae8eec25f779
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
-  share_plus: 796a4b55a883a34f4f1ff7bbd19436879a5055db
-  shared_preferences_foundation: 5086985c1d43c5ba4d5e69a4e8083a389e2909e6
-  url_launcher_ios: bb13df5870e8c4234ca12609d04010a21be43dfa
-  wakelock_plus: 4d70a9769dc8dad95ca6131e70c46b2d5a5de261
-  watch_connectivity: 107555abe0c85b76655151da3ee2b69ef629f84a
-  whisper_ggml: 324721dc7aee3b7b1bf6be86bf2e241ab198c33a
+  share_plus: eccd7beb7cea61271aeed1800e8ccb2b952c0c7f
+  shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
+  url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
+  wakelock_plus: d4ca1e4e4bc9de42cb55d57b5bdc158af318e3c6
+  watch_connectivity: 208552a93286b3307a5359212a6bcaa44c4deaec
+  whisper_ggml: b6dba110c0662f57b04ea256ece3b6d296bb8f4a
 
 PODFILE CHECKSUM: a6541efd16298b75d16e91d703a9ed0fed6f5f87
 
