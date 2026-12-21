@@ -23,6 +23,7 @@ import 'providers/app_choice_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/trascrizioni_provider.dart';
 import 'screens/login_screen.dart';
+import 'screens/segui_intervalli_screen.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -78,8 +79,18 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Initialize notifications
-  await NotificationService().init();
+  // Initialize notifications. Toccando una notifica degli intervalli
+  // si rientra nello schermo intero, se una sessione è attiva.
+  await NotificationService().init(
+    onTap: (payload) {
+      if (payload == NotificationService.payloadSeguiIntervalli &&
+          prefs.getString('intervalli_sessione_v1') != null) {
+        navigatorKey.currentState?.push(
+          MaterialPageRoute(builder: (_) => const SeguiIntervalliScreen()),
+        );
+      }
+    },
+  );
 
   runApp(
     ProviderScope(

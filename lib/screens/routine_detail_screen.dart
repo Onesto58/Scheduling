@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/routine.dart';
 import '../models/app_task.dart';
 import '../providers/routine_provider.dart';
+import '../providers/intervalli_provider.dart';
+import '../models/intervallo.dart';
 import '../services/notification_service.dart';
+import 'segui_intervalli_screen.dart';
 import '../services/watch_service.dart';
 import 'package:intl/intl.dart';
 
@@ -13,7 +16,8 @@ class RoutineDetailScreen extends ConsumerStatefulWidget {
   const RoutineDetailScreen({super.key, this.routine});
 
   @override
-  ConsumerState<RoutineDetailScreen> createState() => _RoutineDetailScreenState();
+  ConsumerState<RoutineDetailScreen> createState() =>
+      _RoutineDetailScreenState();
 }
 
 class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
@@ -30,21 +34,29 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.routine?.name ?? '');
-    _targetEndTime = widget.routine?.targetEndTime ?? DateTime.now().copyWith(hour: 8, minute: 30);
+    _targetEndTime =
+        widget.routine?.targetEndTime ??
+        DateTime.now().copyWith(hour: 8, minute: 30);
     _tasks = widget.routine != null ? List.from(widget.routine!.tasks) : [];
-    _bedtimeTasks = widget.routine != null ? List.from(widget.routine!.bedtimeTasks) : [];
+    _bedtimeTasks = widget.routine != null
+        ? List.from(widget.routine!.bedtimeTasks)
+        : [];
     _sleepCycles = widget.routine?.sleepCycles ?? 0;
     _isSleepEnabled = _sleepCycles > 0;
-    
+
     // Ensure all tasks have unique IDs for ReorderableListView keys
     for (int i = 0; i < _tasks.length; i++) {
       if (_tasks[i].id.isEmpty) {
-        _tasks[i] = _tasks[i].copyWith(id: 'task_${i}_${DateTime.now().microsecondsSinceEpoch}');
+        _tasks[i] = _tasks[i].copyWith(
+          id: 'task_${i}_${DateTime.now().microsecondsSinceEpoch}',
+        );
       }
     }
     for (int i = 0; i < _bedtimeTasks.length; i++) {
       if (_bedtimeTasks[i].id.isEmpty) {
-        _bedtimeTasks[i] = _bedtimeTasks[i].copyWith(id: 'btask_${i}_${DateTime.now().microsecondsSinceEpoch}');
+        _bedtimeTasks[i] = _bedtimeTasks[i].copyWith(
+          id: 'btask_${i}_${DateTime.now().microsecondsSinceEpoch}',
+        );
       }
     }
   }
@@ -73,7 +85,13 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     if (picked != null) {
       setState(() {
         final now = DateTime.now();
-        _targetEndTime = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
+        _targetEndTime = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          picked.hour,
+          picked.minute,
+        );
       });
     }
   }
@@ -91,6 +109,75 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
         _tasks.add(newTask);
       }
     });
+  }
+
+  /// Segue gli intervalli della routine a schermo intero, con i
+  /// valori attualmente a schermo (anche se non ancora salvati).
+  Future<void> _seguiASchermoIntero() async {
+    final routineCorrente = Routine(
+      id: widget.routine?.id ?? '',
+      name: _nameController.text.trim().isEmpty
+          ? 'Routine'
+          : _nameController.text.trim(),
+      targetEndTime: _targetEndTime,
+      tasks: _tasks,
+      sleepCycles: _isSleepEnabled ? (_sleepCycles == 0 ? 5 : _sleepCycles) : 0,
+      bedtimeTasks: _bedtimeTasks,
+    );
+
+    var preparazioneSonno = false;
+    if (_isSleepEnabled && _bedtimeTasks.isNotEmpty) {
+      final scelta = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Quali intervalli segui?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Mattina'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Preparazione sonno'),
+            ),
+          ],
+        ),
+      );
+      if (scelta == null) return;
+      preparazioneSonno = scelta;
+    }
+
+    final config = ref.read(configProvaIntervalliProvider);
+    final sessione = sessioneDaRoutine(
+      routineCorrente,
+      preparazioneSonno: preparazioneSonno,
+      adesso: DateTime.now(),
+      notificheAttive: config.notificheAttive,
+      vibrazioneAttiva: config.vibrazioneAttiva,
+      schermoSempreAcceso: config.schermoSempreAcceso,
+    );
+    if (sessione.intervalli.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Aggiungi almeno un compito con durata maggiore di zero',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (config.notificheAttive) {
+      await NotificationService().requestPermissions();
+    }
+    await ref.read(sessioneIntervalliProvider.notifier).avvia(sessione);
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const SeguiIntervalliScreen()),
+    );
   }
 
   Future<void> _save() async {
@@ -114,10 +201,10 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
       );
 
       await ref.read(routineServiceProvider).saveRoutine(routineToSave);
-      
+
       // Sincronizza con Apple Watch
       await WatchService().syncRoutine(routineToSave);
-      
+
       // Schedule notifications for this routine
       await NotificationService().scheduleRoutineNotifications(routineToSave);
 
@@ -148,25 +235,47 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     final bedtimeSchedule = tempRoutine.getBedtimeSchedule();
     final timeFormat = DateFormat('HH:mm');
 
-    final wakeUpTime = schedule.isNotEmpty ? schedule.first['startTime'] as DateTime : null;
-    final fallAsleepTime = wakeUpTime != null && _isSleepEnabled 
-        ? wakeUpTime.subtract(Duration(minutes: (_sleepCycles == 0 ? 5 : _sleepCycles) * 90)) 
+    final wakeUpTime = schedule.isNotEmpty
+        ? schedule.first['startTime'] as DateTime
+        : null;
+    final fallAsleepTime = wakeUpTime != null && _isSleepEnabled
+        ? wakeUpTime.subtract(
+            Duration(minutes: (_sleepCycles == 0 ? 5 : _sleepCycles) * 90),
+          )
         : null;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.routine == null ? 'Nuova Routine' : 'Modifica Routine'),
+        title: Text(
+          widget.routine == null ? 'Nuova Routine' : 'Modifica Routine',
+        ),
         actions: [
           if (_isSaving)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
-              child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             )
-          else
+          else ...[
+            IconButton(
+              icon: const Icon(Icons.play_circle_outline),
+              tooltip: 'Segui a schermo intero',
+              onPressed: _seguiASchermoIntero,
+            ),
             TextButton(
               onPressed: _save,
-              child: const Text('SALVA', style: TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
+              child: const Text(
+                'SALVA',
+                style: TextStyle(
+                  color: Colors.blueAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
+          ],
         ],
       ),
       body: SingleChildScrollView(
@@ -188,36 +297,49 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
               child: Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Expanded(
-                      child: Text('Orario di fine/uscita', style: TextStyle(fontSize: 16)),
+                      child: Text(
+                        'Orario di fine/uscita',
+                        style: TextStyle(fontSize: 16),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       timeFormat.format(_targetEndTime),
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.blueAccent),
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blueAccent,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 32),
-            
+
             // SLEEP MANAGEMENT SECTION
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: _isSleepEnabled 
-                    ? Colors.indigo.withValues(alpha: 0.1) 
-                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.02),
+                color: _isSleepEnabled
+                    ? Colors.indigo.withValues(alpha: 0.1)
+                    : Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.02),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _isSleepEnabled ? Colors.indigo.withValues(alpha: 0.3) : Colors.transparent,
+                  color: _isSleepEnabled
+                      ? Colors.indigo.withValues(alpha: 0.3)
+                      : Colors.transparent,
                 ),
               ),
               child: Column(
@@ -228,9 +350,20 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.nightlight_round, color: _isSleepEnabled ? Colors.indigoAccent : Colors.grey),
+                          Icon(
+                            Icons.nightlight_round,
+                            color: _isSleepEnabled
+                                ? Colors.indigoAccent
+                                : Colors.grey,
+                          ),
                           const SizedBox(width: 12),
-                          const Text('Gestione Sonno', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          const Text(
+                            'Gestione Sonno',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ],
                       ),
                       Switch(
@@ -246,7 +379,13 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                   ),
                   if (_isSleepEnabled) ...[
                     const SizedBox(height: 20),
-                    const Text('Quanti cicli di sonno vuoi fare?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    const Text(
+                      'Quanti cicli di sonno vuoi fare?',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
@@ -254,19 +393,30 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         alignment: WrapAlignment.center,
-                        children: [4, 5, 6].map((c) => ChoiceChip(
-                          label: Text('$c Cicli (${(c * 1.5).toString().replaceAll('.0', '')} ore)'),
-                          selected: _sleepCycles == c,
-                          onSelected: (selected) {
-                            if (selected) setState(() => _sleepCycles = c);
-                          },
-                        )).toList(),
+                        children: [4, 5, 6]
+                            .map(
+                              (c) => ChoiceChip(
+                                label: Text(
+                                  '$c Cicli (${(c * 1.5).toString().replaceAll('.0', '')} ore)',
+                                ),
+                                selected: _sleepCycles == c,
+                                onSelected: (selected) {
+                                  if (selected) {
+                                    setState(() => _sleepCycles = c);
+                                  }
+                                },
+                              ),
+                            )
+                            .toList(),
                       ),
                     ),
                     if (fallAsleepTime != null) ...[
                       const SizedBox(height: 20),
                       Container(
-                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                          horizontal: 16,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.05),
                           borderRadius: BorderRadius.circular(12),
@@ -275,13 +425,31 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                           alignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Text('Dovrai addormentarti alle: ', style: TextStyle(fontSize: 14)),
-                            Text(timeFormat.format(fallAsleepTime), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.indigoAccent)),
+                            const Text(
+                              'Dovrai addormentarti alle: ',
+                              style: TextStyle(fontSize: 14),
+                            ),
+                            Text(
+                              timeFormat.format(fallAsleepTime),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                                color: Colors.indigoAccent,
+                              ),
+                            ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 24),
-                      const Text('PREPARAZIONE AL SONNO', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.indigoAccent, letterSpacing: 1.2, fontSize: 12)),
+                      const Text(
+                        'PREPARAZIONE AL SONNO',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.indigoAccent,
+                          letterSpacing: 1.2,
+                          fontSize: 12,
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       _buildTaskList(bedtimeSchedule, isBedtime: true),
                       const SizedBox(height: 12),
@@ -289,8 +457,13 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                         child: TextButton.icon(
                           onPressed: () => _addTask(isBedtime: true),
                           icon: const Icon(Icons.add_circle_outline, size: 18),
-                          label: const Text('AGGIUNGI COMPITO SERALE', style: TextStyle(fontSize: 12)),
-                          style: TextButton.styleFrom(foregroundColor: Colors.indigoAccent),
+                          label: const Text(
+                            'AGGIUNGI COMPITO SERALE',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.indigoAccent,
+                          ),
                         ),
                       ),
                     ],
@@ -298,9 +471,17 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                 ],
               ),
             ),
-            
+
             const SizedBox(height: 40),
-            const Text('PIANIFICAZIONE MATTUTINA', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent, letterSpacing: 1.2, fontSize: 12)),
+            const Text(
+              'PIANIFICAZIONE MATTUTINA',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.blueAccent,
+                letterSpacing: 1.2,
+                fontSize: 12,
+              ),
+            ),
             const SizedBox(height: 16),
             _buildTaskList(schedule, isBedtime: false),
             const SizedBox(height: 20),
@@ -317,9 +498,12 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     );
   }
 
-  Widget _buildTaskList(List<Map<String, dynamic>> schedule, {required bool isBedtime}) {
+  Widget _buildTaskList(
+    List<Map<String, dynamic>> schedule, {
+    required bool isBedtime,
+  }) {
     final tasks = isBedtime ? _bedtimeTasks : _tasks;
-    
+
     return ReorderableListView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -358,7 +542,12 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     );
   }
 
-  Widget _buildTaskCard(Map<String, dynamic> item, int index, bool isBedtime, {bool isDragging = false}) {
+  Widget _buildTaskCard(
+    Map<String, dynamic> item,
+    int index,
+    bool isBedtime, {
+    bool isDragging = false,
+  }) {
     final task = item['task'] as AppTask;
     final startTime = item['startTime'] as DateTime;
     final timeFormat = DateFormat('HH:mm');
@@ -367,14 +556,14 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDragging 
-            ? Theme.of(context).colorScheme.surface 
+        color: isDragging
+            ? Theme.of(context).colorScheme.surface
             : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: isDragging 
+          color: isDragging
               ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
-              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05)
+              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
         ),
       ),
       child: Row(
@@ -382,18 +571,38 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
           ReorderableDragStartListener(
             index: index,
             child: Icon(
-              Icons.drag_indicator, 
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: isDragging ? 0.54 : 0.24)
+              Icons.drag_indicator,
+              color: Theme.of(context).colorScheme.onSurface.withValues(
+                alpha: isDragging ? 0.54 : 0.24,
+              ),
             ),
           ),
           const SizedBox(width: 12),
           Column(
             children: [
-              Text(timeFormat.format(startTime),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              Icon(Icons.arrow_downward, size: 16, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
-              Text(timeFormat.format(item['endTime']),
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 12)),
+              Text(
+                timeFormat.format(startTime),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+              Icon(
+                Icons.arrow_downward,
+                size: 16,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.24),
+              ),
+              Text(
+                timeFormat.format(item['endTime']),
+                style: TextStyle(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.38),
+                  fontSize: 12,
+                ),
+              ),
             ],
           ),
           const SizedBox(width: 20),
@@ -405,17 +614,28 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                   initialValue: task.title,
                   onChanged: (val) {
                     if (isBedtime) {
-                      _bedtimeTasks[index] = _bedtimeTasks[index].copyWith(title: val);
+                      _bedtimeTasks[index] = _bedtimeTasks[index].copyWith(
+                        title: val,
+                      );
                     } else {
                       _tasks[index] = _tasks[index].copyWith(title: val);
                     }
                   },
                   decoration: const InputDecoration(
-                      border: InputBorder.none, isDense: true, hintText: 'Cosa devi fare?'),
+                    border: InputBorder.none,
+                    isDense: true,
+                    hintText: 'Cosa devi fare?',
+                  ),
                 ),
                 Row(
                   children: [
-                    Icon(Icons.timer_outlined, size: 14, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54)),
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 14,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.54),
+                    ),
                     const SizedBox(width: 4),
                     SizedBox(
                       width: 40,
@@ -426,17 +646,31 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
                           final mins = int.tryParse(val) ?? 0;
                           setState(() {
                             if (isBedtime) {
-                              _bedtimeTasks[index] = _bedtimeTasks[index].copyWith(duration: Duration(minutes: mins));
+                              _bedtimeTasks[index] = _bedtimeTasks[index]
+                                  .copyWith(duration: Duration(minutes: mins));
                             } else {
-                              _tasks[index] = _tasks[index].copyWith(duration: Duration(minutes: mins));
+                              _tasks[index] = _tasks[index].copyWith(
+                                duration: Duration(minutes: mins),
+                              );
                             }
                           });
                         },
-                        style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54)),
-                        decoration: const InputDecoration(border: InputBorder.none, isDense: true),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.54),
+                        ),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
                       ),
                     ),
-                    const Text('minuti', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    const Text(
+                      'minuti',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
                   ],
                 ),
               ],
@@ -444,7 +678,9 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
           ),
           IconButton(
             icon: Icon(
-              _pendingDeleteTaskId == task.id ? Icons.delete : Icons.delete_outline,
+              _pendingDeleteTaskId == task.id
+                  ? Icons.delete
+                  : Icons.delete_outline,
               color: Colors.redAccent,
               size: 20,
             ),
