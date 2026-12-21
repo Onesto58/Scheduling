@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../models/intervallo.dart';
 import '../providers/intervalli_provider.dart';
+import '../services/live_activity_service.dart';
 
 /// Schermo intero per seguire gli intervalli: nome dell'intervallo
 /// corrente in grande, tempo rimanente con timer, e in piccolo
@@ -57,6 +58,12 @@ class _SeguiIntervalliScreenState extends ConsumerState<SeguiIntervalliScreen>
     // dall'orologio: nessun tempo perso mentre l'app era chiusa.
     if (state == AppLifecycleState.resumed && mounted) {
       _controllaCambioIntervallo();
+      // Riallinea la Live Activity: mentre l'app era in background
+      // gli intervalli possono essere cambiati senza aggiornamenti.
+      final sessione = ref.read(sessioneIntervalliProvider);
+      if (sessione != null) {
+        LiveActivityService().startOrUpdate(sessione);
+      }
       setState(() {});
     }
   }
@@ -69,6 +76,11 @@ class _SeguiIntervalliScreenState extends ConsumerState<SeguiIntervalliScreen>
         stato.indiceCorrente != _ultimoIndice || stato.fase != _ultimaFase;
     if (cambiato && _ultimoIndice != -1 && sessione.vibrazioneAttiva) {
       HapticFeedback.heavyImpact();
+    }
+    if (cambiato && _ultimoIndice != -1) {
+      // Nuovo intervallo (o fine sessione): aggiorna la Live
+      // Activity, che a completamento viene chiusa dal servizio.
+      LiveActivityService().startOrUpdate(sessione);
     }
     _ultimoIndice = stato.indiceCorrente;
     _ultimaFase = stato.fase;

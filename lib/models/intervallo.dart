@@ -92,6 +92,7 @@ class SessioneIntervalli {
   final bool notificheAttive;
   final bool vibrazioneAttiva;
   final bool schermoSempreAcceso;
+  final bool liveActivityAttiva;
 
   const SessioneIntervalli({
     required this.titolo,
@@ -102,6 +103,7 @@ class SessioneIntervalli {
     this.notificheAttive = true,
     this.vibrazioneAttiva = true,
     this.schermoSempreAcceso = true,
+    this.liveActivityAttiva = true,
   });
 
   bool get inPausa => pausaIniziata != null;
@@ -208,6 +210,7 @@ class SessioneIntervalli {
       notificheAttive: notificheAttive,
       vibrazioneAttiva: vibrazioneAttiva,
       schermoSempreAcceso: schermoSempreAcceso,
+      liveActivityAttiva: liveActivityAttiva,
     );
   }
 
@@ -235,6 +238,7 @@ class SessioneIntervalli {
     bool? notificheAttive,
     bool? vibrazioneAttiva,
     bool? schermoSempreAcceso,
+    bool? liveActivityAttiva,
   }) {
     return SessioneIntervalli(
       titolo: titolo ?? this.titolo,
@@ -245,6 +249,7 @@ class SessioneIntervalli {
       notificheAttive: notificheAttive ?? this.notificheAttive,
       vibrazioneAttiva: vibrazioneAttiva ?? this.vibrazioneAttiva,
       schermoSempreAcceso: schermoSempreAcceso ?? this.schermoSempreAcceso,
+      liveActivityAttiva: liveActivityAttiva ?? this.liveActivityAttiva,
     );
   }
 
@@ -258,6 +263,7 @@ class SessioneIntervalli {
       'notificheAttive': notificheAttive,
       'vibrazioneAttiva': vibrazioneAttiva,
       'schermoSempreAcceso': schermoSempreAcceso,
+      'liveActivityAttiva': liveActivityAttiva,
     };
   }
 
@@ -282,6 +288,7 @@ class SessioneIntervalli {
       notificheAttive: map['notificheAttive'] as bool? ?? true,
       vibrazioneAttiva: map['vibrazioneAttiva'] as bool? ?? true,
       schermoSempreAcceso: map['schermoSempreAcceso'] as bool? ?? true,
+      liveActivityAttiva: map['liveActivityAttiva'] as bool? ?? true,
     );
   }
 }
@@ -299,6 +306,7 @@ SessioneIntervalli sessioneDaRoutine(
   bool notificheAttive = true,
   bool vibrazioneAttiva = true,
   bool schermoSempreAcceso = true,
+  bool liveActivityAttiva = true,
 }) {
   final schedule = preparazioneSonno
       ? routine.getBedtimeSchedule()
@@ -342,6 +350,7 @@ SessioneIntervalli sessioneDaRoutine(
     notificheAttive: notificheAttive,
     vibrazioneAttiva: vibrazioneAttiva,
     schermoSempreAcceso: schermoSempreAcceso,
+    liveActivityAttiva: liveActivityAttiva,
   );
 }
 

@@ -155,6 +155,7 @@ class _RoutineDetailScreenState extends ConsumerState<RoutineDetailScreen> {
       notificheAttive: config.notificheAttive,
       vibrazioneAttiva: config.vibrazioneAttiva,
       schermoSempreAcceso: config.schermoSempreAcceso,
+      liveActivityAttiva: config.liveActivityAttiva,
     );
     if (sessione.intervalli.isEmpty) {
       if (mounted) {

@@ -312,6 +312,14 @@ class _IntervalliTestScreenState extends ConsumerState<IntervalliTestScreen> {
             value: config.schermoSempreAcceso,
             onChanged: (v) => _salva(config.copyWith(schermoSempreAcceso: v)),
           ),
+          SwitchListTile(
+            title: const Text('Live Activity'),
+            subtitle: const Text(
+              'Intervallo e timer sulla schermata di blocco (iPhone, iOS 16.1+)',
+            ),
+            value: config.liveActivityAttiva,
+            onChanged: (v) => _salva(config.copyWith(liveActivityAttiva: v)),
+          ),
           const SizedBox(height: 16),
           Card(
             child: Padding(

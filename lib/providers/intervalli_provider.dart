@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/intervallo.dart';
+import '../services/live_activity_service.dart';
 import '../services/notification_service.dart';
 import 'theme_provider.dart';
 
@@ -17,12 +18,14 @@ class ConfigProvaIntervalli {
   final bool notificheAttive;
   final bool vibrazioneAttiva;
   final bool schermoSempreAcceso;
+  final bool liveActivityAttiva;
 
   const ConfigProvaIntervalli({
     required this.intervalli,
     this.notificheAttive = true,
     this.vibrazioneAttiva = true,
     this.schermoSempreAcceso = true,
+    this.liveActivityAttiva = true,
   });
 
   static const ConfigProvaIntervalli preset = ConfigProvaIntervalli(
@@ -43,12 +46,14 @@ class ConfigProvaIntervalli {
     bool? notificheAttive,
     bool? vibrazioneAttiva,
     bool? schermoSempreAcceso,
+    bool? liveActivityAttiva,
   }) {
     return ConfigProvaIntervalli(
       intervalli: intervalli ?? this.intervalli,
       notificheAttive: notificheAttive ?? this.notificheAttive,
       vibrazioneAttiva: vibrazioneAttiva ?? this.vibrazioneAttiva,
       schermoSempreAcceso: schermoSempreAcceso ?? this.schermoSempreAcceso,
+      liveActivityAttiva: liveActivityAttiva ?? this.liveActivityAttiva,
     );
   }
 
@@ -58,6 +63,7 @@ class ConfigProvaIntervalli {
       'notificheAttive': notificheAttive,
       'vibrazioneAttiva': vibrazioneAttiva,
       'schermoSempreAcceso': schermoSempreAcceso,
+      'liveActivityAttiva': liveActivityAttiva,
     };
   }
 
@@ -72,6 +78,7 @@ class ConfigProvaIntervalli {
       notificheAttive: map['notificheAttive'] as bool? ?? true,
       vibrazioneAttiva: map['vibrazioneAttiva'] as bool? ?? true,
       schermoSempreAcceso: map['schermoSempreAcceso'] as bool? ?? true,
+      liveActivityAttiva: map['liveActivityAttiva'] as bool? ?? true,
     );
   }
 }
@@ -136,9 +143,11 @@ class SessioneIntervalliNotifier extends Notifier<SessioneIntervalli?> {
     if (sessione == null) {
       await _prefs.remove(_chiaveSessione);
       await NotificationService().cancelSessionNotifications();
+      await LiveActivityService().end();
     } else {
       await _prefs.setString(_chiaveSessione, jsonEncode(sessione.toMap()));
       await NotificationService().scheduleSessionNotifications(sessione);
+      await LiveActivityService().startOrUpdate(sessione);
     }
   }
 
@@ -153,6 +162,7 @@ class SessioneIntervalliNotifier extends Notifier<SessioneIntervalli?> {
         notificheAttive: config.notificheAttive,
         vibrazioneAttiva: config.vibrazioneAttiva,
         schermoSempreAcceso: config.schermoSempreAcceso,
+        liveActivityAttiva: config.liveActivityAttiva,
       ),
     );
   }

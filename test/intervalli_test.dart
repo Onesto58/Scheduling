@@ -178,4 +178,30 @@ void main() {
       expect(formattaDurataBreve(const Duration(minutes: 90)), '1 h 30 min');
     });
   });
+
+  group('Live Activity', () {
+    test('attiva di default e salvata nella sessione', () {
+      final sessione = _sessione();
+      expect(sessione.liveActivityAttiva, isTrue);
+      final riletta = SessioneIntervalli.fromMap(sessione.toMap());
+      expect(riletta.liveActivityAttiva, isTrue);
+    });
+
+    test('sessioni salvate prima del campo restano compatibili', () {
+      final mappa = _sessione().toMap()..remove('liveActivityAttiva');
+      expect(SessioneIntervalli.fromMap(mappa).liveActivityAttiva, isTrue);
+    });
+
+    test('copyWith e pausa conservano la scelta', () {
+      final sessione = _sessione().copyWith(liveActivityAttiva: false);
+      expect(sessione.copyWith().liveActivityAttiva, isFalse);
+      expect(
+        sessione
+            .mettiInPausa(DateTime(2026, 12, 21, 8, 0, 5))
+            .riprendi(DateTime(2026, 12, 21, 8, 0, 20))
+            .liveActivityAttiva,
+        isFalse,
+      );
+    });
+  });
 }
