@@ -23,7 +23,7 @@ jobs:
         run: |
           ORA=$(TZ=Europe/Rome date +%H)
           if [ "$ORA" -ge 2 ] && [ "$ORA" -lt 14 ]; then
-            echo "runner=macos-latest" >> "$GITHUB_OUTPUT"
+            echo "runner=macos-15-intel" >> "$GITHUB_OUTPUT"
           else
             echo "runner=macos-15-intel" >> "$GITHUB_OUTPUT"
           fi
