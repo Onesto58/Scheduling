@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'firebase_options.dart';
@@ -15,7 +14,6 @@ import 'services/quick_actions_service.dart';
 import 'screens/selection_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/sync_diary_home_screen.dart';
-import 'screens/psico_migrazione_gate.dart';
 import 'screens/pianificatore_grafico_screen.dart';
 import 'screens/bobine_screen.dart';
 import 'screens/libri_screen.dart';
@@ -27,7 +25,6 @@ import 'screens/login_screen.dart';
 import 'screens/segui_intervalli_screen.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -40,40 +37,11 @@ void main() async {
   impostaMotorePdfApple();
   await pdfrxFlutterInitialize();
 
-  // Try loading .env if present (e.g. in local development)
-  try {
-    await dotenv.load(fileName: ".env");
-  } catch (_) {
-    // .env file is optional (e.g. in CI/CD build environments)
-  }
-
   // Initialize date formatting for Italian locale
   await initializeDateFormatting('it_IT', null);
 
   // Initialize SharedPreferences
   final prefs = await SharedPreferences.getInstance();
-
-  // Initialize Supabase with .env, environment vars, or direct fallback credentials
-  final supabaseUrl =
-      (dotenv.isInitialized ? dotenv.env['SUPABASE_URL'] : null) ??
-      const String.fromEnvironment(
-        'SUPABASE_URL',
-        defaultValue: 'https://pjwdjgkfpubdlcidmcbo.supabase.co',
-      );
-  final supabaseAnonKey =
-      (dotenv.isInitialized ? dotenv.env['SUPABASE_ANON_KEY'] : null) ??
-      const String.fromEnvironment(
-        'SUPABASE_ANON_KEY',
-        defaultValue:
-            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqd2RqZ2tmcHViZGxjaWRtY2JvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyOTM5MDgsImV4cCI6MjEwMDg2OTkwOH0.WTWrRwcfLHPxYBQqt3YvQX07XXtxd1kdsDJH3X2lK-8',
-      );
-
-  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      publishableKey: supabaseAnonKey,
-    );
-  }
 
   // Start Firebase initialization in parallel with app startup
   final firebaseInitialization = Firebase.initializeApp(
@@ -192,9 +160,7 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
             if (appChoice == 'scheduling') {
               return const HomeScreen();
             } else if (appChoice == 'sync_diary') {
-              // Prima di mostrare Psico, la migrazione una tantum
-              // sposta i dati da Supabase a Firestore (dopo il login).
-              return const PsicoMigrazioneGate(child: SyncDiaryHomeScreen());
+              return const SyncDiaryHomeScreen();
             } else if (appChoice == 'pianificatore_grafico') {
               return const PianificatoreGraficoScreen();
             } else if (appChoice == 'bobine') {
