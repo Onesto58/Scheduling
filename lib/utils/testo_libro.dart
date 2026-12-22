@@ -679,6 +679,37 @@ int? parolaDopoCambioPagina({
   return inPagina(parolaCorrente) ? parolaCorrente : parolaInizialePagina;
 }
 
+/// Azione di un tocco nella vista parola per parola, in base alla zona
+/// toccata (schema disegnato da Luca il 22 dicembre 2026).
+enum AzioneToccoLetturaVeloce {
+  /// Zona sinistra (gialla): indietro di una parola.
+  indietro,
+
+  /// Zona destra (blu): avanti di una parola.
+  avanti,
+
+  /// Zona inferiore (verde) e colonna centrale: pausa o ripresa.
+  /// I pulsanti e lo slider dentro la zona verde hanno la precedenza:
+  /// se il tocco li colpisce, vale il pulsante e questa azione non scatta.
+  pausaRiprendi,
+}
+
+/// Decide l'azione di un tocco nella lettura parola per parola dalle
+/// frazioni (0..1) della posizione dentro la vista: la parte inferiore
+/// (oltre il 55% dell'altezza) mette in pausa o riprende, nella parte
+/// superiore il terzo sinistro torna indietro di una parola, il terzo
+/// destro va avanti di una parola e la colonna centrale mette in pausa
+/// o riprende.
+AzioneToccoLetturaVeloce azioneToccoLetturaVeloce({
+  required double frazioneX,
+  required double frazioneY,
+}) {
+  if (frazioneY > 0.55) return AzioneToccoLetturaVeloce.pausaRiprendi;
+  if (frazioneX < 0.35) return AzioneToccoLetturaVeloce.indietro;
+  if (frazioneX > 0.65) return AzioneToccoLetturaVeloce.avanti;
+  return AzioneToccoLetturaVeloce.pausaRiprendi;
+}
+
 /// La pagina (indice in [pagine]) che contiene la parola [parola].
 int paginaDiParola(List<PaginaLibro> pagine, int parola) {
   var inizio = 0;

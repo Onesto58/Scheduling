@@ -191,9 +191,24 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
                 .whenComplete(() => _sincronizzazionePdf = false),
           );
         }
-      } else if (_pagine != null && _pageController != null) {
+      } else if (_pagine != null) {
         final pagina = paginaDiParola(_pagine!, destinazione);
-        if (pagina != _paginaTesto) {
+        if (_pageController == null || !_pageController!.hasClients) {
+          // La vista a pagine non è ancora montata (ad esempio al ritorno
+          // dalla lettura parola per parola, dove _cambiaModo chiama qui
+          // prima del rebuild): animare o saltare con un controller senza
+          // vista va a vuoto e la pagina mostrata resta quella vecchia.
+          // Ricreo il controller già posizionato sulla pagina giusta.
+          _parolaDestinazioneSalto = null;
+          _paginaTesto = pagina;
+          final vecchioController = _pageController;
+          _pageController = PageController(initialPage: pagina);
+          if (vecchioController != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              vecchioController.dispose();
+            });
+          }
+        } else if (pagina != _paginaTesto) {
           _parolaDestinazioneSalto = destinazione;
           if ((pagina - _paginaTesto).abs() <= 2) {
             unawaited(
@@ -219,7 +234,13 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
   /// l'utente ha interrotto l'animazione), allinea la posizione alla pagina
   /// effettivamente mostrata.
   void _completaSaltoTesto() {
-    if (!mounted || _parolaDestinazioneSalto == null || _pagine == null) {
+    if (!mounted ||
+        _parolaDestinazioneSalto == null ||
+        _pagine == null ||
+        _pageController == null ||
+        !_pageController!.hasClients) {
+      // Senza vista montata _paginaTesto è la pagina vecchia: allineare
+      // la posizione a quella distruggerebbe la parola di destinazione.
       return;
     }
     setState(() {
@@ -287,6 +308,26 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     } else {
       _inRiproduzione = false;
     }
+  }
+
+  /// Sposta la posizione di una parola avanti o indietro (zone laterali
+  /// della vista parola per parola). Se la lettura è in corso continua
+  /// dalla nuova parola, con la sua durata intera.
+  void _passoParola(ContenutoLibro contenuto, int direzione) {
+    if (contenuto.parole.isEmpty) return;
+    final nuova = (_parolaCorrente + direzione).clamp(
+      0,
+      contenuto.parole.length - 1,
+    );
+    if (nuova == _parolaCorrente) return;
+    setState(() {
+      _parolaCorrente = nuova;
+      _parolaEvidenziata = nuova;
+    });
+    if (_inRiproduzione) {
+      _programmaProssimaParola(contenuto);
+    }
+    _programmaSalvataggio();
   }
 
   void _programmaProssimaParola(ContenutoLibro contenuto) {
@@ -739,6 +780,9 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
         ? 0
         : paginaDiParola(_pagine!, _parolaCorrente);
     _paginaTesto = paginaIniziale;
+    // Nuova impaginazione e nuovo controller: un eventuale salto
+    // programmatico precedente non è più in corso.
+    _parolaDestinazioneSalto = null;
     // Il vecchio controller si chiude dopo il frame: chiuderlo durante la
     // build, mentre la PageView lo usa ancora, darebbe errore.
     final vecchioController = _pageController;
@@ -1163,188 +1207,222 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
 
     return SafeArea(
       top: false,
-      child: Column(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (_inRiproduzione) {
-                  _fermaRsvp();
-                  _salvaProgresso();
-                } else {
-                  _avviaRsvp(contenuto);
-                }
-              },
-              child: LayoutBuilder(
-                builder: (context, vincoli) {
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned(
-                        top: vincoli.maxHeight / 2 - 52,
-                        child: Container(width: 2, height: 14, color: _accent),
-                      ),
-                      Positioned(
-                        top: vincoli.maxHeight / 2 + 38,
-                        child: Container(width: 2, height: 14, color: _accent),
-                      ),
-                      SizedBox(
-                        width: vincoli.maxWidth,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: SizedBox(
-                            width: vincoli.maxWidth,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Text(prima, style: stileParola),
-                                  ),
-                                ),
-                                Text(
-                                  focale,
-                                  style: stileParola.copyWith(color: _accent),
-                                ),
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(dopo, style: stileParola),
-                                  ),
-                                ),
-                              ],
+      child: LayoutBuilder(
+        builder: (context, vincoliVista) {
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (dettagli) {
+              // Zone di tocco disegnate da Luca: a sinistra indietro di
+              // una parola, a destra avanti di una parola, sotto pausa o
+              // ripresa. Pulsanti e slider hanno la precedenza: il loro
+              // tocco vince nell'arena dei gesti e questo non scatta.
+              final azione = azioneToccoLetturaVeloce(
+                frazioneX: dettagli.localPosition.dx / vincoliVista.maxWidth,
+                frazioneY: dettagli.localPosition.dy / vincoliVista.maxHeight,
+              );
+              switch (azione) {
+                case AzioneToccoLetturaVeloce.indietro:
+                  _passoParola(contenuto, -1);
+                case AzioneToccoLetturaVeloce.avanti:
+                  _passoParola(contenuto, 1);
+                case AzioneToccoLetturaVeloce.pausaRiprendi:
+                  if (_inRiproduzione) {
+                    _fermaRsvp();
+                    _salvaProgresso();
+                  } else {
+                    _avviaRsvp(contenuto);
+                  }
+              }
+            },
+            child: Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, vincoli) {
+                      return Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned(
+                            top: vincoli.maxHeight / 2 - 52,
+                            child: Container(
+                              width: 2,
+                              height: 14,
+                              color: _accent,
                             ),
                           ),
-                        ),
-                      ),
-                      if (!_inRiproduzione)
-                        Positioned(
-                          bottom: 24,
-                          child: Text(
-                            'Tocca per iniziare',
-                            style: TextStyle(color: colori.tenue),
+                          Positioned(
+                            top: vincoli.maxHeight / 2 + 38,
+                            child: Container(
+                              width: 2,
+                              height: 14,
+                              color: _accent,
+                            ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: totale <= 1 ? 0 : indice / (totale - 1),
-                    minHeight: 6,
-                    color: _accent,
-                    backgroundColor: _accent.withValues(alpha: 0.15),
+                          SizedBox(
+                            width: vincoli.maxWidth,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(
+                                width: vincoli.maxWidth,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: Text(prima, style: stileParola),
+                                      ),
+                                    ),
+                                    Text(
+                                      focale,
+                                      style: stileParola.copyWith(
+                                        color: _accent,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(dopo, style: stileParola),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!_inRiproduzione)
+                            Positioned(
+                              bottom: 24,
+                              child: Text(
+                                'Tocca per iniziare',
+                                style: TextStyle(color: colori.tenue),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  [
-                    if (capitolo != null) capitolo.titolo,
-                    '$percentuale%',
-                    minutiRimanenti <= 1
-                        ? 'meno di 1 min alla fine'
-                        : '~$minutiRimanenti min alla fine',
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colori.tenue, fontSize: 13),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.skip_previous),
-                      color: colori.testo,
-                      iconSize: 30,
-                      tooltip: 'Frase precedente',
-                      onPressed: () {
-                        _fermaRsvp();
-                        _vaiAParola(
-                          inizioFrasePrecedente(contenuto.parole, indice),
-                          contenuto,
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 12),
-                    FilledButton(
-                      onPressed: () {
-                        if (_inRiproduzione) {
-                          _fermaRsvp();
-                          _salvaProgresso();
-                        } else {
-                          _avviaRsvp(contenuto);
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _accent,
-                        shape: const CircleBorder(),
-                        padding: const EdgeInsets.all(16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: totale <= 1 ? 0 : indice / (totale - 1),
+                          minHeight: 6,
+                          color: _accent,
+                          backgroundColor: _accent.withValues(alpha: 0.15),
+                        ),
                       ),
-                      child: Icon(
-                        _inRiproduzione ? Icons.pause : Icons.play_arrow,
-                        size: 30,
+                      const SizedBox(height: 10),
+                      Text(
+                        [
+                          if (capitolo != null) capitolo.titolo,
+                          '$percentuale%',
+                          minutiRimanenti <= 1
+                              ? 'meno di 1 min alla fine'
+                              : '~$minutiRimanenti min alla fine',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colori.tenue, fontSize: 13),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    IconButton(
-                      icon: const Icon(Icons.skip_next),
-                      color: colori.testo,
-                      iconSize: 30,
-                      tooltip: 'Frase successiva',
-                      onPressed: () {
-                        _fermaRsvp();
-                        _vaiAParola(
-                          inizioFraseSuccessiva(contenuto.parole, indice),
-                          contenuto,
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Text(
-                      '${impostazioni.paroleAlMinuto} parole/min',
-                      style: TextStyle(color: colori.tenue, fontSize: 13),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: impostazioni.paroleAlMinuto.toDouble(),
-                        min: 100,
-                        max: 1000,
-                        divisions: 36,
-                        activeColor: _accent,
-                        onChanged: (valore) {
-                          ref
-                              .read(impostazioniLetturaProvider.notifier)
-                              .aggiorna(
-                                impostazioni.copyWith(
-                                  paroleAlMinuto: valore.round(),
-                                ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.skip_previous),
+                            color: colori.testo,
+                            iconSize: 30,
+                            tooltip: 'Frase precedente',
+                            onPressed: () {
+                              _fermaRsvp();
+                              _vaiAParola(
+                                inizioFrasePrecedente(contenuto.parole, indice),
+                                contenuto,
                               );
-                          if (_inRiproduzione) {
-                            _programmaProssimaParola(contenuto);
-                          }
-                        },
+                            },
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton(
+                            onPressed: () {
+                              if (_inRiproduzione) {
+                                _fermaRsvp();
+                                _salvaProgresso();
+                              } else {
+                                _avviaRsvp(contenuto);
+                              }
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _accent,
+                              shape: const CircleBorder(),
+                              padding: const EdgeInsets.all(16),
+                            ),
+                            child: Icon(
+                              _inRiproduzione ? Icons.pause : Icons.play_arrow,
+                              size: 30,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          IconButton(
+                            icon: const Icon(Icons.skip_next),
+                            color: colori.testo,
+                            iconSize: 30,
+                            tooltip: 'Frase successiva',
+                            onPressed: () {
+                              _fermaRsvp();
+                              _vaiAParola(
+                                inizioFraseSuccessiva(contenuto.parole, indice),
+                                contenuto,
+                              );
+                            },
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      Row(
+                        children: [
+                          Text(
+                            '${impostazioni.paroleAlMinuto} parole/min',
+                            style: TextStyle(color: colori.tenue, fontSize: 13),
+                          ),
+                          Expanded(
+                            child: Slider(
+                              // Una velocità salvata fuori intervallo (ad esempio
+                              // 75) non deve rompere lo slider: il valore mostrato
+                              // è limitato, la velocità salvata resta quella.
+                              value: impostazioni.paroleAlMinuto
+                                  .clamp(100, 1000)
+                                  .toDouble(),
+                              min: 100,
+                              max: 1000,
+                              divisions: 36,
+                              activeColor: _accent,
+                              onChanged: (valore) {
+                                ref
+                                    .read(impostazioniLetturaProvider.notifier)
+                                    .aggiorna(
+                                      impostazioni.copyWith(
+                                        paroleAlMinuto: valore.round(),
+                                      ),
+                                    );
+                                if (_inRiproduzione) {
+                                  _programmaProssimaParola(contenuto);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

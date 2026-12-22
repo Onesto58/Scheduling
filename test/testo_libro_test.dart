@@ -290,18 +290,20 @@ void main() {
       );
     });
 
-    test('cambio manuale: parola fuori pagina diventa la prima della pagina',
-        () {
-      expect(
-        parolaDopoCambioPagina(
-          parolaCorrente: 50,
-          destinazioneSalto: null,
-          parolaInizialePagina: 100,
-          parolaFinalePagina: 200,
-        ),
-        100,
-      );
-    });
+    test(
+      'cambio manuale: parola fuori pagina diventa la prima della pagina',
+      () {
+        expect(
+          parolaDopoCambioPagina(
+            parolaCorrente: 50,
+            destinazioneSalto: null,
+            parolaInizialePagina: 100,
+            parolaFinalePagina: 200,
+          ),
+          100,
+        );
+      },
+    );
 
     test('salto programmatico: pagina intermedia non sposta la posizione', () {
       expect(
@@ -315,8 +317,7 @@ void main() {
       );
     });
 
-    test('salto programmatico: pagina di destinazione conferma la parola',
-        () {
+    test('salto programmatico: pagina di destinazione conferma la parola', () {
       expect(
         parolaDopoCambioPagina(
           parolaCorrente: 250,
@@ -346,6 +347,46 @@ void main() {
           parolaFinalePagina: 200,
         ),
         120,
+      );
+    });
+  });
+
+  group('azioneToccoLetturaVeloce', () {
+    test('zona gialla a sinistra: indietro di una parola', () {
+      expect(
+        azioneToccoLetturaVeloce(frazioneX: 0.1, frazioneY: 0.3),
+        AzioneToccoLetturaVeloce.indietro,
+      );
+      expect(
+        azioneToccoLetturaVeloce(frazioneX: 0.34, frazioneY: 0.05),
+        AzioneToccoLetturaVeloce.indietro,
+      );
+    });
+
+    test('zona blu a destra: avanti di una parola', () {
+      expect(
+        azioneToccoLetturaVeloce(frazioneX: 0.9, frazioneY: 0.3),
+        AzioneToccoLetturaVeloce.avanti,
+      );
+      expect(
+        azioneToccoLetturaVeloce(frazioneX: 0.66, frazioneY: 0.05),
+        AzioneToccoLetturaVeloce.avanti,
+      );
+    });
+
+    test('zona verde sotto: pausa o ripresa su tutta la larghezza', () {
+      for (final x in [0.05, 0.5, 0.95]) {
+        expect(
+          azioneToccoLetturaVeloce(frazioneX: x, frazioneY: 0.8),
+          AzioneToccoLetturaVeloce.pausaRiprendi,
+        );
+      }
+    });
+
+    test('colonna centrale sopra: pausa o ripresa', () {
+      expect(
+        azioneToccoLetturaVeloce(frazioneX: 0.5, frazioneY: 0.3),
+        AzioneToccoLetturaVeloce.pausaRiprendi,
       );
     });
   });
