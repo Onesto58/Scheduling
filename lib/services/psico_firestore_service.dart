@@ -2,15 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/sync_appointment.dart';
 import '../models/sync_payment.dart';
 import '../models/sync_recurrence.dart';
-import 'psico_migrazione_logica.dart';
 
 /// Servizio Firestore del modulo Psico.
 ///
-/// Sostituisce il servizio Supabase con la stessa interfaccia usata dai
-/// provider: stream in tempo reale e salvataggi per ID. Le regole
-/// Firestore permettono lettura e scrittura solo all'account di Luca,
-/// quindi i dati Psico non sono più raggiungibili con la sola chiave
-/// pubblica come avveniva su Supabase.
+/// Stream in tempo reale e salvataggi per ID, con l'interfaccia usata
+/// dai provider. Le regole Firestore permettono lettura e scrittura
+/// solo all'account di Luca.
 class PsicoFirestoreService {
   PsicoFirestoreService({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
@@ -18,16 +15,16 @@ class PsicoFirestoreService {
   final FirebaseFirestore _firestore;
 
   CollectionReference<Map<String, dynamic>> get _appuntamenti =>
-      _firestore.collection(PsicoCollezioni.appuntamenti);
+      _firestore.collection('psico_appuntamenti');
 
   CollectionReference<Map<String, dynamic>> get _pagamenti =>
-      _firestore.collection(PsicoCollezioni.pagamenti);
+      _firestore.collection('psico_pagamenti');
 
   CollectionReference<Map<String, dynamic>> get _ricorrenze =>
-      _firestore.collection(PsicoCollezioni.ricorrenze);
+      _firestore.collection('psico_ricorrenze');
 
   CollectionReference<Map<String, dynamic>> get _regolePrezzo =>
-      _firestore.collection(PsicoCollezioni.regolePrezzo);
+      _firestore.collection('psico_regole_prezzo');
 
   // --- Appuntamenti ---
 
@@ -130,4 +127,17 @@ class PsicoFirestoreService {
     await _regolePrezzo.doc(rule.id).set(rule.toMap(), SetOptions(merge: true));
     return rule.id;
   }
+}
+
+/// Confronto tra ID che ordina gli ID numerici per valore numerico
+/// e li mette prima degli ID automatici Firestore.
+int confrontaIdPsico(String a, String b) {
+  final numeroA = int.tryParse(a);
+  final numeroB = int.tryParse(b);
+  if (numeroA != null && numeroB != null) {
+    return numeroA.compareTo(numeroB);
+  }
+  if (numeroA != null) return -1;
+  if (numeroB != null) return 1;
+  return a.compareTo(b);
 }

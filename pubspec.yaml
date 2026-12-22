@@ -39,7 +39,6 @@ dependencies:
   flutter_riverpod: ^3.3.1
   firebase_core: ^4.6.0
   cloud_firestore: ^6.2.0
-  supabase_flutter: ^2.8.3
   firebase_auth: ^6.3.0
   flutter_local_notifications: ^23.2.0
   intl: ^0.20.2
@@ -48,7 +47,6 @@ dependencies:
   shared_preferences: ^2.5.2
   quick_actions: ^1.0.9
   watch_connectivity: ^0.2.8
-  flutter_dotenv: ^5.2.1
   # Modulo Trascrizioni: import audio, riproduzione, condivisione e
   # trascrizione automatica in locale con Whisper (nessun server).
   file_picker: ^13.4.0
