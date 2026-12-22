@@ -3,7 +3,7 @@
 [![Build iOS (Unsigned for AltStore)](https://github.com/Onesto58/Scheduling/actions/workflows/build_ios.yml/badge.svg)](https://github.com/Onesto58/Scheduling/actions/workflows/build_ios.yml)
 [![Build and Deploy to GitHub Pages](https://github.com/Onesto58/Scheduling/actions/workflows/deploy.yml/badge.svg)](https://github.com/Onesto58/Scheduling/actions/workflows/deploy.yml)
 
-App personale con moduli per routine e intervalli a schermo intero, bobine per la stampa 3D, trascrizioni di memo vocali e lettura di ebook.
+App personale con moduli per routine e intervalli a schermo intero, appuntamenti e pagamenti Psico, bobine per la stampa 3D, trascrizioni di memo vocali e lettura di ebook.
 
 ## Getting Started
 
