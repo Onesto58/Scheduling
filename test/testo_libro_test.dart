@@ -389,5 +389,22 @@ void main() {
         AzioneToccoLetturaVeloce.pausaRiprendi,
       );
     });
+
+    test('confine anteprima pagina: sopra sposta, sotto pausa', () {
+      expect(
+        azioneToccoLetturaVeloce(
+          frazioneX: 0.1,
+          frazioneY: frazioneAltezzaAnteprimaPagina,
+        ),
+        AzioneToccoLetturaVeloce.indietro,
+      );
+      expect(
+        azioneToccoLetturaVeloce(
+          frazioneX: 0.1,
+          frazioneY: frazioneAltezzaAnteprimaPagina + 0.01,
+        ),
+        AzioneToccoLetturaVeloce.pausaRiprendi,
+      );
+    });
   });
 }

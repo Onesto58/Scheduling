@@ -694,17 +694,27 @@ enum AzioneToccoLetturaVeloce {
   pausaRiprendi,
 }
 
+/// Frazione dell'altezza della vista parola per parola occupata
+/// dall'anteprima della pagina intera (zona gialla dello schema di Luca
+/// del 23 dicembre 2026). Sotto l'anteprima c'è la fascia con la parola
+/// in riproduzione (zona blu), poi i controlli. La stessa frazione è il
+/// confine delle zone di tocco: sopra si sposta di una parola, sotto si
+/// mette in pausa o si riprende.
+const double frazioneAltezzaAnteprimaPagina = 0.55;
+
 /// Decide l'azione di un tocco nella lettura parola per parola dalle
 /// frazioni (0..1) della posizione dentro la vista: la parte inferiore
-/// (oltre il 55% dell'altezza) mette in pausa o riprende, nella parte
-/// superiore il terzo sinistro torna indietro di una parola, il terzo
-/// destro va avanti di una parola e la colonna centrale mette in pausa
-/// o riprende.
+/// (oltre l'anteprima della pagina) mette in pausa o riprende, nella
+/// parte superiore il terzo sinistro torna indietro di una parola, il
+/// terzo destro va avanti di una parola e la colonna centrale mette in
+/// pausa o riprende.
 AzioneToccoLetturaVeloce azioneToccoLetturaVeloce({
   required double frazioneX,
   required double frazioneY,
 }) {
-  if (frazioneY > 0.55) return AzioneToccoLetturaVeloce.pausaRiprendi;
+  if (frazioneY > frazioneAltezzaAnteprimaPagina) {
+    return AzioneToccoLetturaVeloce.pausaRiprendi;
+  }
   if (frazioneX < 0.35) return AzioneToccoLetturaVeloce.indietro;
   if (frazioneX > 0.65) return AzioneToccoLetturaVeloce.avanti;
   return AzioneToccoLetturaVeloce.pausaRiprendi;
