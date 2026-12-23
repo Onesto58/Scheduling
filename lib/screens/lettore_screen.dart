@@ -72,18 +72,19 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
   List<PaginaLibro>? _pagine;
   String _chiaveImpaginazione = '';
 
-  /// Dimensioni dell'area di testo impaginata (senza i margini della
-  /// pagina): servono a disegnare la pagina intera in miniatura nella
-  /// vista parola per parola.
-  double _larghezzaImpaginazione = 0;
-  double _altezzaImpaginazione = 0;
+  /// Impaginazione dell'anteprima nella vista parola per parola: stessa
+  /// dimensione del testo della lettura a pagine, ma pagine più basse,
+  /// così nell'area ridotta si vedono semplicemente meno righe (scelta
+  /// di Luca del 23 dicembre 2026, dopo la miniatura troppo piccola).
+  List<PaginaLibro>? _pagineAnteprima;
+  String _chiaveAnteprima = '';
   PageController? _pageController;
   int _paginaTesto = 0;
   final Map<int, List<TapGestureRecognizer>> _riconoscitoriPagina = {};
 
-  /// Riconoscitori della pagina in miniatura nella vista parola per
-  /// parola: lì il tocco semplice sposta di una parola (zone laterali),
-  /// quindi per saltare a una parola serve tenere premuto.
+  /// Riconoscitori dell'anteprima nella vista parola per parola: lì il
+  /// tocco semplice sposta di una parola (zone laterali), quindi per
+  /// saltare a una parola serve tenere premuto.
   final Map<int, List<LongPressGestureRecognizer>> _riconoscitoriAnteprima = {};
 
   // PDF.
@@ -781,8 +782,6 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     double larghezza,
     double altezza,
   ) {
-    _larghezzaImpaginazione = larghezza;
-    _altezzaImpaginazione = altezza;
     final chiave =
         '$larghezza|$altezza|${impostazioni.dimensioneCarattere}|'
         '${impostazioni.serif}|${impostazioni.interlinea}|'
@@ -1235,42 +1234,70 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
   // Vista parola per parola
   // -------------------------------------------------------------------------
 
-  /// La pagina intera in miniatura da mostrare sopra la fascia con la
-  /// parola in riproduzione (zona gialla dello schema di Luca del
-  /// 23 dicembre 2026): è la stessa pagina della lettura a pagine,
-  /// rimpicciolita per stare nello spazio ridotto, con la parola corrente
-  /// evidenziata. Ritorna null per i PDF, che non hanno l'impaginazione
-  /// del testo: per loro la vista resta quella di prima.
+  /// Impagina l'anteprima per l'area ridotta sopra la fascia con la
+  /// parola in riproduzione: stessa larghezza e stessa dimensione del
+  /// testo della lettura a pagine, altezza dell'area, così si vedono
+  /// semplicemente meno righe.
+  void _assicuraAnteprima(
+    ContenutoLibro contenuto,
+    ImpostazioniLettura impostazioni,
+    double larghezza,
+    double altezza,
+  ) {
+    final chiave =
+        '$larghezza|$altezza|${impostazioni.dimensioneCarattere}|'
+        '${impostazioni.serif}|${impostazioni.interlinea}|'
+        '${contenuto.parole.length}';
+    if (chiave == _chiaveAnteprima && _pagineAnteprima != null) return;
+    _chiaveAnteprima = chiave;
+    _pagineAnteprima = Impaginatore(
+      contenuto: contenuto,
+      larghezza: larghezza,
+      altezza: altezza,
+      dimensioneCarattere: impostazioni.dimensioneCarattere,
+      serif: impostazioni.serif,
+      interlinea: impostazioni.interlinea,
+    ).impagina();
+    for (final riconoscitori in _riconoscitoriAnteprima.values) {
+      for (final riconoscitore in riconoscitori) {
+        riconoscitore.dispose();
+      }
+    }
+    _riconoscitoriAnteprima.clear();
+  }
+
+  /// L'anteprima da mostrare sopra la fascia con la parola in
+  /// riproduzione (zona gialla dello schema di Luca del 23 dicembre
+  /// 2026): il testo alla stessa dimensione della lettura a pagine, con
+  /// meno righe, e la parola corrente evidenziata. Ritorna null per i
+  /// PDF, che non hanno l'impaginazione del testo: per loro la vista
+  /// resta quella di prima.
   Widget? _anteprimaPagina(
     ContenutoLibro contenuto,
     ImpostazioniLettura impostazioni,
     ({Color sfondo, Color testo, Color tenue}) colori,
     int indice,
+    double larghezzaVista,
+    double altezzaArea,
   ) {
-    final pagine = _pagine;
-    if (_ePdf ||
-        pagine == null ||
-        pagine.isEmpty ||
-        _larghezzaImpaginazione <= 0 ||
-        _altezzaImpaginazione <= 0) {
-      return null;
-    }
+    if (_ePdf) return null;
+    _assicuraAnteprima(
+      contenuto,
+      impostazioni,
+      larghezzaVista - 40,
+      altezzaArea - 24,
+    );
+    final pagine = _pagineAnteprima;
+    if (pagine == null || pagine.isEmpty) return null;
     final indicePagina = paginaDiParola(pagine, indice);
-    return FittedBox(
-      fit: BoxFit.contain,
-      child: SizedBox(
-        // Dimensioni naturali della pagina (area di testo più margini):
-        // il FittedBox la rimpicciolisce per farla stare tutta.
-        width: _larghezzaImpaginazione + 40,
-        height: _altezzaImpaginazione + 24,
-        child: _paginaTestoWidget(
-          contenuto,
-          pagine[indicePagina],
-          indicePagina,
-          impostazioni,
-          colori,
-          anteprima: true,
-        ),
+    return ClipRect(
+      child: _paginaTestoWidget(
+        contenuto,
+        pagine[indicePagina],
+        indicePagina,
+        impostazioni,
+        colori,
+        anteprima: true,
       ),
     );
   }
@@ -1283,13 +1310,13 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     final totale = contenuto.parole.length;
     final indice = _parolaCorrente.clamp(0, totale - 1);
     final fine = math.min(indice + impostazioni.parolePerVolta, totale);
-    final (prima, focale, dopoPrima) = dividiPerLetteraFocale(
-      contenuto.parole[indice].testo,
-    );
-    final resto = fine > indice + 1
-        ? ' ${contenuto.parole.sublist(indice + 1, fine).map((p) => p.testo).join(' ')}'
-        : '';
-    final dopo = '$dopoPrima$resto';
+    // La parola (o il gruppo di parole) in riproduzione, intera e
+    // centrata: niente lettera focale arancione, rimossa su richiesta
+    // di Luca il 23 dicembre 2026.
+    final parolaMostrata = contenuto.parole
+        .sublist(indice, fine)
+        .map((p) => p.testo)
+        .join(' ');
     final capitolo = contenuto.capitoloDiParola(indice);
     final percentuale = totale <= 1 ? 0 : (indice / (totale - 1) * 100).round();
     final minutiRimanenti = ((totale - indice) / impostazioni.paroleAlMinuto)
@@ -1335,10 +1362,17 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
             },
             child: Column(
               children: [
-                // Zona gialla dello schema di Luca (23 dicembre 2026): la
-                // pagina intera in miniatura. Sotto, nella zona blu, la
-                // fascia con la parola in riproduzione.
-                if (_anteprimaPagina(contenuto, impostazioni, colori, indice)
+                // Zona gialla dello schema di Luca (23 dicembre 2026): il
+                // testo alla stessa dimensione, con meno righe. Sotto,
+                // nella zona blu, la fascia con la parola in riproduzione.
+                if (_anteprimaPagina(
+                      contenuto,
+                      impostazioni,
+                      colori,
+                      indice,
+                      vincoliVista.maxWidth,
+                      vincoliVista.maxHeight * frazioneAltezzaAnteprimaPagina,
+                    )
                     case final anteprima?) ...[
                   SizedBox(
                     height:
@@ -1352,69 +1386,21 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
                   ),
                 ],
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, vincoli) {
-                      return Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Positioned(
-                            top: vincoli.maxHeight / 2 - 52,
-                            child: Container(
-                              width: 2,
-                              height: 14,
-                              color: _accent,
-                            ),
-                          ),
-                          Positioned(
-                            top: vincoli.maxHeight / 2 + 38,
-                            child: Container(
-                              width: 2,
-                              height: 14,
-                              color: _accent,
-                            ),
-                          ),
-                          SizedBox(
-                            width: vincoli.maxWidth,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: SizedBox(
-                                width: vincoli.maxWidth,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Align(
-                                        alignment: Alignment.centerRight,
-                                        child: Text(prima, style: stileParola),
-                                      ),
-                                    ),
-                                    Text(
-                                      focale,
-                                      style: stileParola.copyWith(
-                                        color: _accent,
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(dopo, style: stileParola),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (!_inRiproduzione)
-                            Positioned(
-                              bottom: 24,
-                              child: Text(
-                                'Tocca per iniziare',
-                                style: TextStyle(color: colori.tenue),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Center(
+                      // Parola intera e centrata su una riga sola: se è
+                      // lunga si rimpicciolisce invece di andare a capo.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          parolaMostrata,
+                          style: stileParola,
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 Padding(

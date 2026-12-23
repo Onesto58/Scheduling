@@ -695,7 +695,7 @@ enum AzioneToccoLetturaVeloce {
 }
 
 /// Frazione dell'altezza della vista parola per parola occupata
-/// dall'anteprima della pagina intera (zona gialla dello schema di Luca
+/// dall'anteprima del testo (zona gialla dello schema di Luca
 /// del 23 dicembre 2026). Sotto l'anteprima c'è la fascia con la parola
 /// in riproduzione (zona blu), poi i controlli. La stessa frazione è il
 /// confine delle zone di tocco: sopra si sposta di una parola, sotto si
