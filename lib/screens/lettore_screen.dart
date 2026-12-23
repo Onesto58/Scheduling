@@ -71,9 +71,20 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
   // Impaginazione del testo.
   List<PaginaLibro>? _pagine;
   String _chiaveImpaginazione = '';
+
+  /// Dimensioni dell'area di testo impaginata (senza i margini della
+  /// pagina): servono a disegnare la pagina intera in miniatura nella
+  /// vista parola per parola.
+  double _larghezzaImpaginazione = 0;
+  double _altezzaImpaginazione = 0;
   PageController? _pageController;
   int _paginaTesto = 0;
   final Map<int, List<TapGestureRecognizer>> _riconoscitoriPagina = {};
+
+  /// Riconoscitori della pagina in miniatura nella vista parola per
+  /// parola: lì il tocco semplice sposta di una parola (zone laterali),
+  /// quindi per saltare a una parola serve tenere premuto.
+  final Map<int, List<LongPressGestureRecognizer>> _riconoscitoriAnteprima = {};
 
   // PDF.
   final PdfViewerController _pdfController = PdfViewerController();
@@ -122,6 +133,11 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     _pageController?.dispose();
     _fumettoController?.dispose();
     for (final riconoscitori in _riconoscitoriPagina.values) {
+      for (final riconoscitore in riconoscitori) {
+        riconoscitore.dispose();
+      }
+    }
+    for (final riconoscitori in _riconoscitoriAnteprima.values) {
       for (final riconoscitore in riconoscitori) {
         riconoscitore.dispose();
       }
@@ -297,7 +313,12 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
 
   void _avviaRsvp(ContenutoLibro contenuto) {
     if (contenuto.parole.isEmpty) return;
-    setState(() => _inRiproduzione = true);
+    setState(() {
+      _inRiproduzione = true;
+      // L'evidenziazione segue la parola in riproduzione, così
+      // nell'anteprima della pagina si vede dove si è arrivati.
+      _parolaEvidenziata = _parolaCorrente;
+    });
     _programmaProssimaParola(contenuto);
   }
 
@@ -347,13 +368,17 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
       if (fine >= totale) {
         setState(() {
           _parolaCorrente = totale - 1;
+          _parolaEvidenziata = totale - 1;
           _inRiproduzione = false;
         });
         _salvaProgresso();
         _mostraMessaggio('Hai finito il libro. 🎉');
         return;
       }
-      setState(() => _parolaCorrente = fine);
+      setState(() {
+        _parolaCorrente = fine;
+        _parolaEvidenziata = fine;
+      });
       if (DateTime.now().difference(_ultimoSalvataggio) >
           const Duration(seconds: 5)) {
         _salvaProgresso();
@@ -756,6 +781,8 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     double larghezza,
     double altezza,
   ) {
+    _larghezzaImpaginazione = larghezza;
+    _altezzaImpaginazione = altezza;
     final chiave =
         '$larghezza|$altezza|${impostazioni.dimensioneCarattere}|'
         '${impostazioni.serif}|${impostazioni.interlinea}|'
@@ -776,6 +803,12 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
       }
     }
     _riconoscitoriPagina.clear();
+    for (final riconoscitori in _riconoscitoriAnteprima.values) {
+      for (final riconoscitore in riconoscitori) {
+        riconoscitore.dispose();
+      }
+    }
+    _riconoscitoriAnteprima.clear();
     final paginaIniziale = _pagine!.isEmpty
         ? 0
         : paginaDiParola(_pagine!, _parolaCorrente);
@@ -810,30 +843,56 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
     );
   }
 
+  /// Salta alla parola scelta toccandola nella pagina (o tenendola
+  /// premuta nella miniatura): se la lettura parola per parola è in
+  /// corso, continua dalla nuova parola.
+  void _saltaAParola(ContenutoLibro contenuto, int parola) {
+    setState(() {
+      _parolaCorrente = parola;
+      _parolaEvidenziata = parola;
+    });
+    if (_inRiproduzione) {
+      _programmaProssimaParola(contenuto);
+    }
+    _programmaSalvataggio();
+  }
+
   Widget _paginaTestoWidget(
     ContenutoLibro contenuto,
     PaginaLibro pagina,
     int indicePagina,
     ImpostazioniLettura impostazioni,
-    ({Color sfondo, Color testo, Color tenue}) colori,
-  ) {
-    final riconoscitori = _riconoscitoriPagina.putIfAbsent(
-      indicePagina,
-      () => [],
-    );
+    ({Color sfondo, Color testo, Color tenue}) colori, {
+    bool anteprima = false,
+  }) {
     var indiceRiconoscitore = 0;
-    TapGestureRecognizer riconoscitorePer(int parola) {
+    // Nella pagina a schermo intero il tocco su una parola ci salta;
+    // nella miniatura della vista parola per parola il tocco semplice è
+    // delle zone laterali (indietro/avanti di una parola), quindi per
+    // saltare a una parola bisogna tenerla premuta (scelta di Luca del
+    // 23 dicembre 2026).
+    GestureRecognizer riconoscitorePer(int parola) {
+      if (anteprima) {
+        final riconoscitori = _riconoscitoriAnteprima.putIfAbsent(
+          indicePagina,
+          () => [],
+        );
+        while (riconoscitori.length <= indiceRiconoscitore) {
+          riconoscitori.add(LongPressGestureRecognizer());
+        }
+        final riconoscitore = riconoscitori[indiceRiconoscitore++];
+        riconoscitore.onLongPress = () => _saltaAParola(contenuto, parola);
+        return riconoscitore;
+      }
+      final riconoscitori = _riconoscitoriPagina.putIfAbsent(
+        indicePagina,
+        () => [],
+      );
       while (riconoscitori.length <= indiceRiconoscitore) {
         riconoscitori.add(TapGestureRecognizer());
       }
       final riconoscitore = riconoscitori[indiceRiconoscitore++];
-      riconoscitore.onTap = () {
-        setState(() {
-          _parolaCorrente = parola;
-          _parolaEvidenziata = parola;
-        });
-        _programmaSalvataggio();
-      };
+      riconoscitore.onTap = () => _saltaAParola(contenuto, parola);
       return riconoscitore;
     }
 
@@ -1176,6 +1235,46 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
   // Vista parola per parola
   // -------------------------------------------------------------------------
 
+  /// La pagina intera in miniatura da mostrare sopra la fascia con la
+  /// parola in riproduzione (zona gialla dello schema di Luca del
+  /// 23 dicembre 2026): è la stessa pagina della lettura a pagine,
+  /// rimpicciolita per stare nello spazio ridotto, con la parola corrente
+  /// evidenziata. Ritorna null per i PDF, che non hanno l'impaginazione
+  /// del testo: per loro la vista resta quella di prima.
+  Widget? _anteprimaPagina(
+    ContenutoLibro contenuto,
+    ImpostazioniLettura impostazioni,
+    ({Color sfondo, Color testo, Color tenue}) colori,
+    int indice,
+  ) {
+    final pagine = _pagine;
+    if (_ePdf ||
+        pagine == null ||
+        pagine.isEmpty ||
+        _larghezzaImpaginazione <= 0 ||
+        _altezzaImpaginazione <= 0) {
+      return null;
+    }
+    final indicePagina = paginaDiParola(pagine, indice);
+    return FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox(
+        // Dimensioni naturali della pagina (area di testo più margini):
+        // il FittedBox la rimpicciolisce per farla stare tutta.
+        width: _larghezzaImpaginazione + 40,
+        height: _altezzaImpaginazione + 24,
+        child: _paginaTestoWidget(
+          contenuto,
+          pagine[indicePagina],
+          indicePagina,
+          impostazioni,
+          colori,
+          anteprima: true,
+        ),
+      ),
+    );
+  }
+
   Widget _vistaParolaPerParola(
     ContenutoLibro contenuto,
     ImpostazioniLettura impostazioni,
@@ -1236,6 +1335,22 @@ class _LettoreScreenState extends ConsumerState<LettoreScreen>
             },
             child: Column(
               children: [
+                // Zona gialla dello schema di Luca (23 dicembre 2026): la
+                // pagina intera in miniatura. Sotto, nella zona blu, la
+                // fascia con la parola in riproduzione.
+                if (_anteprimaPagina(contenuto, impostazioni, colori, indice)
+                    case final anteprima?) ...[
+                  SizedBox(
+                    height:
+                        vincoliVista.maxHeight * frazioneAltezzaAnteprimaPagina,
+                    child: anteprima,
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: _accent.withValues(alpha: 0.25),
+                  ),
+                ],
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, vincoli) {
