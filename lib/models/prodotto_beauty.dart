@@ -1,17 +1,14 @@
-import 'dart:convert';
-
-/// Modulo Beauty: replica in Scheduling di Beauty Shelf Life.
-///
-/// I profili (Luca, Lory, Fede) sono semplici elenchi interni: l'accesso
-/// all'app resta quello Firebase di Luca, come per gli altri moduli.
-/// I dati vivono su Firestore nelle collezioni `beauty_profili` e
-/// `beauty_prodotti`; le foto sono JPEG compresse in base64 dentro il
-/// documento del prodotto, così non dipendono da servizi esterni.
+// Modulo Beauty: replica in Scheduling di Beauty Shelf Life.
+//
+// I profili (Luca, Lory, Fede) sono semplici elenchi interni: l'accesso
+// all'app resta quello Firebase di Luca, come per gli altri moduli.
+// I dati vivono su Firestore nelle collezioni `beauty_profili` e
+// `beauty_prodotti`; le foto sono JPEG compresse in base64 dentro il
+// documento del prodotto, così non dipendono da servizi esterni.
 
 /// Un profilo Beauty (elenco di prodotti di una persona).
 class ProfiloBeauty {
-  /// Id del documento Firestore. Per i profili importati è l'id originale
-  /// della vecchia app, così l'importazione è ripetibile senza duplicati.
+  /// Id del documento Firestore.
   final String id;
   final String nome;
 
@@ -31,8 +28,7 @@ enum StatoScadenza { sicuro, attenzione, pericolo, scaduto }
 
 /// Un cosmetico con la sua scadenza (PAO dall'apertura o data fissa).
 class ProdottoBeauty {
-  /// Id del documento Firestore. Per i prodotti importati è l'id originale
-  /// della vecchia app (come stringa), per i nuovi è generato da Firestore.
+  /// Id del documento Firestore (vuoto per un prodotto nuovo).
   final String id;
 
   /// Profilo a cui appartiene il prodotto (id del documento profilo).
@@ -317,103 +313,4 @@ StatisticheBeauty statisticheBeauty(
         .length,
     inScadenzaEntro7Giorni: ordinaPerScadenza(inScadenza, adesso),
   );
-}
-
-/// Dati letti dal file di importazione una tantum preparato dalla
-/// vecchia app (profili, prodotti e foto già incorporate in base64).
-class ImportBeauty {
-  final List<ProfiloBeauty> profili;
-  final List<ProdottoBeauty> prodotti;
-
-  const ImportBeauty({required this.profili, required this.prodotti});
-
-  /// Conteggio prodotti per nome profilo, per mostrare e verificare
-  /// l'esito dell'importazione.
-  Map<String, int> get conteggiPerProfilo {
-    final nomi = {for (final profilo in profili) profilo.id: profilo.nome};
-    final conteggi = <String, int>{
-      for (final profilo in profili) profilo.nome: 0,
-    };
-    for (final prodotto in prodotti) {
-      final nome = nomi[prodotto.profiloId] ?? prodotto.profiloId;
-      conteggi[nome] = (conteggi[nome] ?? 0) + 1;
-    }
-    return conteggi;
-  }
-}
-
-/// Legge e valida il file JSON di importazione. Lancia [FormatException]
-/// con un messaggio leggibile se il file non è quello giusto.
-ImportBeauty parseImportBeauty(String contenutoJson) {
-  final dynamic decodificato;
-  try {
-    decodificato = jsonDecode(contenutoJson);
-  } on FormatException {
-    throw const FormatException(
-      'Il file scelto non è un JSON valido. Scegli il file di '
-      'importazione Beauty preparato per Scheduling.',
-    );
-  }
-  if (decodificato is! Map<String, dynamic> ||
-      decodificato['formato'] != 'scheduling-beauty-import') {
-    throw const FormatException(
-      'Questo non è il file di importazione Beauty per Scheduling.',
-    );
-  }
-  final profiliJson = decodificato['profili'];
-  final prodottiJson = decodificato['prodotti'];
-  if (profiliJson is! List || prodottiJson is! List) {
-    throw const FormatException(
-      'File di importazione incompleto: mancano profili o prodotti.',
-    );
-  }
-
-  final profili = <ProfiloBeauty>[];
-  for (final voce in profiliJson) {
-    if (voce is! Map<String, dynamic> ||
-        voce['id'] == null ||
-        voce['nome'] is! String) {
-      throw const FormatException('File di importazione: profilo non valido.');
-    }
-    profili.add(
-      ProfiloBeauty(id: voce['id'].toString(), nome: voce['nome'] as String),
-    );
-  }
-  final idProfili = profili.map((p) => p.id).toSet();
-
-  final prodotti = <ProdottoBeauty>[];
-  for (final voce in prodottiJson) {
-    if (voce is! Map<String, dynamic> ||
-        voce['idOriginale'] == null ||
-        voce['nome'] is! String ||
-        voce['profiloId'] == null) {
-      throw const FormatException('File di importazione: prodotto non valido.');
-    }
-    final profiloId = voce['profiloId'].toString();
-    if (!idProfili.contains(profiloId)) {
-      throw const FormatException(
-        'File di importazione: un prodotto appartiene a un profilo '
-        'che non è nel file.',
-      );
-    }
-    prodotti.add(
-      ProdottoBeauty(
-        id: voce['idOriginale'].toString(),
-        profiloId: profiloId,
-        nome: voce['nome'] as String,
-        marca: voce['marca'] as String?,
-        categoria: voce['categoria'] as String?,
-        fotoBase64: voce['fotoBase64'] as String?,
-        paoMesi: (voce['paoMesi'] as num?)?.toInt(),
-        apertoIl: ProdottoBeauty._parseData(voce['apertoIl']),
-        scadenzaFissa: voce['scadenzaFissa'] as bool? ?? false,
-        scadenzaFissaData: ProdottoBeauty._parseData(voce['scadenzaFissaData']),
-        finito: voce['finito'] as bool? ?? false,
-        quantitaRimasta: (voce['quantitaRimasta'] as num?)?.toInt(),
-        nonPiuUtilizzato: voce['nonPiuUtilizzato'] as bool? ?? false,
-        creatoIl: ProdottoBeauty._parseData(voce['creatoIl']),
-      ),
-    );
-  }
-  return ImportBeauty(profili: profili, prodotti: prodotti);
 }
