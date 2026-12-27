@@ -305,6 +305,28 @@ class SelectionScreen extends ConsumerWidget {
                               .setAppChoice('libri');
                         },
                       ),
+                      const SizedBox(height: 20),
+
+                      // Card 7: Beauty (cosmetici e scadenze PAO)
+                      _buildAppCard(
+                        context: context,
+                        title: 'Beauty',
+                        subtitle: 'Cosmetici e scadenze',
+                        description: '',
+                        icon: Icons.auto_awesome_rounded,
+                        accentColor: const Color(0xFF1E8FE8),
+                        gradientColors: isDarkMode
+                            ? [const Color(0xFF1D7FC4), const Color(0xFF1E8FE8)]
+                            : [
+                                const Color(0xFF1E8FE8),
+                                const Color(0xFF2BB3E0),
+                              ],
+                        onTap: () {
+                          ref
+                              .read(appChoiceProvider.notifier)
+                              .setAppChoice('beauty');
+                        },
+                      ),
                     ],
                   ),
                 ),

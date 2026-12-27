@@ -17,6 +17,7 @@ import 'screens/sync_diary_home_screen.dart';
 import 'screens/pianificatore_grafico_screen.dart';
 import 'screens/bobine_screen.dart';
 import 'screens/libri_screen.dart';
+import 'screens/beauty_screen.dart';
 import 'screens/trascrizioni_screen.dart';
 import 'providers/app_choice_provider.dart';
 import 'providers/auth_provider.dart';
@@ -169,6 +170,8 @@ class _SchedulingAppState extends ConsumerState<SchedulingApp> {
               return const TrascrizioniScreen();
             } else if (appChoice == 'libri') {
               return const LibriScreen();
+            } else if (appChoice == 'beauty') {
+              return const BeautyScreen();
             } else {
               return const SelectionScreen();
             }
