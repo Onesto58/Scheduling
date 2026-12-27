@@ -1,11 +1,8 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../models/prodotto_beauty.dart';
@@ -14,7 +11,7 @@ import '../providers/beauty_provider.dart';
 import '../providers/theme_provider.dart';
 import 'beauty_prodotto_form.dart';
 
-/// Modulo Beauty: replica di Beauty Shelf Life dentro Scheduling.
+/// Modulo Beauty: cosmetici con scadenze PAO, dentro Scheduling.
 ///
 /// Prima si sceglie il profilo (Luca, Lory, Fede; la scelta resta
 /// salvata sul dispositivo e si riapre da sola), poi si vedono i suoi
@@ -31,9 +28,8 @@ const _chiaveProfiloId = 'beauty_profilo_id';
 const _chiaveProfiloNome = 'beauty_profilo_nome';
 const _chiaveMostraTerminati = 'beauty_mostra_terminati';
 
-/// Blu-ciano del gradiente della vecchia app.
-const _primario = Color(0xFF1E8FE8);
-const _ciano = Color(0xFF2BB3E0);
+/// Blu, colore del modulo Beauty (come l'arancione di Bobine).
+const _accent = Color(0xFF1E8FE8);
 
 class _BeautyScreenState extends ConsumerState<BeautyScreen> {
   final _ricercaController = TextEditingController();
@@ -43,7 +39,8 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
   bool _mostraTerminati = false;
   String? _profiloId;
   String? _profiloNome;
-  bool _importInCorso = false;
+  bool _creazioneProfiliAvviata = false;
+  String? _erroreCreazioneProfili;
 
   @override
   void initState() {
@@ -87,8 +84,10 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
   void _apriForm([ProdottoBeauty? prodotto]) {
     final profiloId = _profiloId;
     if (profiloId == null) return;
-    showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) =>
           BeautyProdottoForm(profiloId: profiloId, prodotto: prodotto),
     );
@@ -144,79 +143,21 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
     return false;
   }
 
-  /// Importazione una tantum dei dati della vecchia app dal file JSON
-  /// preparato per Luca (profili, prodotti e foto incorporate).
-  Future<void> _importaDaFile() async {
-    if (_importInCorso) return;
-    final List<PlatformFile> files;
-    try {
-      files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['json'],
-      );
-    } catch (e) {
-      _mostraMessaggio('Impossibile aprire il selettore di file: $e');
-      return;
-    }
-    if (!mounted || files.isEmpty) return;
-    final buffer = BytesBuilder(copy: false);
-    await for (final pezzo in files.first.readAsByteStream()) {
-      buffer.add(pezzo);
-    }
-    final bytes = buffer.takeBytes();
-    if (!mounted) return;
-
-    setState(() => _importInCorso = true);
-    try {
-      final dati = parseImportBeauty(utf8.decode(bytes));
-      final conteggi = await ref.read(beautyServiceProvider).importa(dati);
-      if (!mounted) return;
-      final dettaglio = conteggi.entries
-          .map((voce) => '${voce.key}: ${voce.value}')
-          .join(', ');
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Importazione completata'),
-          content: Text(
-            'Prodotti importati su Firestore e verificati.\n$dettaglio.\n\n'
-            'Ora puoi scegliere il profilo: i dati sono tutti dentro '
-            'Scheduling e la vecchia app non serve più.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Ok'),
-            ),
-          ],
-        ),
-      );
-    } on FormatException catch (e) {
-      _mostraMessaggio(e.message);
-    } catch (e) {
-      _mostraMessaggio('Importazione non riuscita: $e');
-    } finally {
-      if (mounted) setState(() => _importInCorso = false);
-    }
-  }
-
-  Future<void> _iniziaDaZero() async {
-    if (_importInCorso) return;
-    setState(() => _importInCorso = true);
-    try {
-      await ref.read(beautyServiceProvider).creaProfiliVuoti();
-    } catch (e) {
-      _mostraMessaggio('Creazione profili non riuscita: $e');
-    } finally {
-      if (mounted) setState(() => _importInCorso = false);
-    }
-  }
-
-  void _mostraMessaggio(String messaggio) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(messaggio)));
+  /// Se la collezione profili è vuota (prima apertura in assoluto) i
+  /// tre profili vengono creati da soli, vuoti, e il modulo parte
+  /// già pronto.
+  void _creaProfiliSeVuoti() {
+    if (_creazioneProfiliAvviata) return;
+    _creazioneProfiliAvviata = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await ref.read(beautyServiceProvider).creaProfiliVuoti();
+      } catch (e) {
+        if (mounted) {
+          setState(() => _erroreCreazioneProfili = '$e');
+        }
+      }
+    });
   }
 
   String _messaggioErrore(Object errore) {
@@ -252,12 +193,12 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
               ),
         title: profiloSelezionato
             ? Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'I tuoi prodotti',
-                    style: GoogleFonts.playfairDisplay(
-                      fontSize: 20,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -268,13 +209,7 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
                     ),
                 ],
               )
-            : Text(
-                'Beauty',
-                style: GoogleFonts.playfairDisplay(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            : const Text('Beauty'),
         actions: [
           IconButton(
             icon: Icon(
@@ -288,19 +223,19 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
         ],
       ),
       floatingActionButton: profiloSelezionato
-          ? FloatingActionButton(
-              backgroundColor: _primario,
+          ? FloatingActionButton.extended(
+              backgroundColor: _accent,
               foregroundColor: Colors.white,
-              tooltip: 'Aggiungi prodotto',
               onPressed: () => _apriForm(),
-              child: const Icon(Icons.add),
+              icon: const Icon(Icons.add),
+              label: const Text('Aggiungi prodotto'),
             )
           : null,
       body: profiliAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (errore, _) => _schermataErrore(_messaggioErrore(errore)),
         data: (profili) {
-          if (profili.isEmpty) return _schermataImportazione();
+          if (profili.isEmpty) return _schermataProfiliVuoti();
           if (!profiloSelezionato ||
               !profili.any((profilo) => profilo.id == _profiloId)) {
             return _schermataProfili(profili);
@@ -326,163 +261,129 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
     );
   }
 
-  /// Prima apertura, collezione vuota: importazione una tantum dal file
-  /// preparato, oppure partenza da zero con i tre profili vuoti.
-  Widget _schermataImportazione() {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
+  Widget _schermataProfiliVuoti() {
+    if (_erroreCreazioneProfili != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [_primario, _ciano],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome,
-                  color: Colors.white,
-                  size: 28,
-                ),
+              Text(
+                'Creazione dei profili non riuscita.\n'
+                '$_erroreCreazioneProfili',
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              Text(
-                'Beauty Shelf Life',
-                style: GoogleFonts.playfairDisplay(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Per portare qui i prodotti della vecchia app, importa '
-                'il file preparato per te (profili, prodotti e foto). '
-                'Succede una volta sola: poi i dati vivono su Firestore, '
-                'dentro Scheduling.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: _importInCorso ? null : _importaDaFile,
-                icon: _importInCorso
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.file_upload_outlined),
-                label: const Text('Importa i dati da file'),
-              ),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: _importInCorso ? null : _iniziaDaZero,
-                child: const Text(
-                  'Inizia da zero con i profili Luca, Lory e Fede',
-                ),
+              FilledButton(
+                onPressed: () => setState(() {
+                  _erroreCreazioneProfili = null;
+                  _creazioneProfiliAvviata = false;
+                }),
+                child: const Text('Riprova'),
               ),
             ],
           ),
         ),
+      );
+    }
+    _creaProfiliSeVuoti();
+    return const Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(height: 16),
+          Text('Preparazione dei profili…'),
+        ],
       ),
     );
   }
 
   Widget _schermataProfili(List<ProfiloBeauty> profili) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [_primario, _ciano],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome,
-                  color: Colors.white,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Beauty Shelf Life',
-                style: GoogleFonts.playfairDisplay(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Chi sta utilizzando l\'app?',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              for (final profilo in profili) ...[
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => _selezionaProfilo(profilo),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: const BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [_primario, _ciano],
-                              ),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.person_outline,
-                              color: Colors.white,
-                              size: 32,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            profilo.nome,
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: _accent,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Icon(
+                      Icons.auto_awesome,
+                      color: Colors.white,
+                      size: 26,
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+                Text(
+                  'Beauty Shelf Life',
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Chi sta utilizzando l\'app?',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                for (final profilo in profili) ...[
+                  Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _selezionaProfilo(profilo),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            const CircleAvatar(
+                              radius: 22,
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              child: Icon(Icons.person_outline, size: 22),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                profilo.nome,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -506,9 +407,10 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
     );
     final filtriAttivi =
         marcaFiltro != null || categoriaFiltro != null || _ricerca.isNotEmpty;
+    final statistiche = statisticheBeauty(prodottiProfilo, adesso);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         Center(
           child: ConstrainedBox(
@@ -516,116 +418,116 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _dashboard(statistiche),
+                if (statistiche.inScadenzaEntro7Giorni.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _bannerScadenze(statistiche),
+                ],
+                const SizedBox(height: 14),
                 TextField(
                   controller: _ricercaController,
                   onChanged: (valore) => setState(() => _ricerca = valore),
                   decoration: InputDecoration(
                     hintText: 'Cerca prodotti...',
                     prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _ricerca.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => setState(() {
+                              _ricerca = '';
+                              _ricercaController.clear();
+                            }),
+                          ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),
-                if (filtri.marche.isNotEmpty ||
-                    filtri.categorie.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Icon(Icons.filter_list, size: 18),
-                      if (filtri.marche.isNotEmpty)
-                        DropdownButton<String?>(
-                          value: marcaFiltro,
-                          hint: const Text('Marca'),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Tutte le marche'),
-                            ),
-                            for (final marca in filtri.marche)
-                              DropdownMenuItem<String?>(
-                                value: marca,
-                                child: Text(marca),
-                              ),
-                          ],
-                          onChanged: (valore) =>
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (filtri.marche.isNotEmpty) ...[
+                      _chipFiltro(
+                        etichetta: marcaFiltro ?? 'Marca',
+                        selezionato: marcaFiltro != null,
+                        onTap: () => _scegliFiltro(
+                          titolo: 'Marca',
+                          tutteLabel: 'Tutte le marche',
+                          valori: filtri.marche,
+                          selezionato: marcaFiltro,
+                          onScelta: (valore) =>
                               setState(() => _marcaFiltro = valore),
                         ),
-                      if (filtri.categorie.isNotEmpty)
-                        DropdownButton<String?>(
-                          value: categoriaFiltro,
-                          hint: const Text('Categoria'),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Tutte le categorie'),
-                            ),
-                            for (final categoria in filtri.categorie)
-                              DropdownMenuItem<String?>(
-                                value: categoria,
-                                child: Text(categoria),
-                              ),
-                          ],
-                          onChanged: (valore) =>
+                      ),
+                    ],
+                    if (filtri.categorie.isNotEmpty) ...[
+                      _chipFiltro(
+                        etichetta: categoriaFiltro ?? 'Categoria',
+                        selezionato: categoriaFiltro != null,
+                        onTap: () => _scegliFiltro(
+                          titolo: 'Categoria',
+                          tutteLabel: 'Tutte le categorie',
+                          valori: filtri.categorie,
+                          selezionato: categoriaFiltro,
+                          onScelta: (valore) =>
                               setState(() => _categoriaFiltro = valore),
                         ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Switch(
-                            value: _mostraTerminati,
-                            onChanged: (valore) {
-                              ref
-                                  .read(sharedPreferencesProvider)
-                                  .setBool(_chiaveMostraTerminati, valore);
-                              setState(() => _mostraTerminati = valore);
-                            },
-                          ),
-                          const Text('Mostra prodotti terminati'),
-                        ],
                       ),
-                      if (filtriAttivi)
-                        TextButton.icon(
-                          onPressed: () => setState(() {
-                            _marcaFiltro = null;
-                            _categoriaFiltro = null;
-                            _ricerca = '';
-                            _ricercaController.clear();
-                          }),
-                          icon: const Icon(Icons.close, size: 16),
-                          label: const Text('Rimuovi filtri'),
-                        ),
                     ],
-                  ),
-                ],
-                const SizedBox(height: 16),
+                    FilterChip(
+                      label: const Text('Mostra terminati'),
+                      selected: _mostraTerminati,
+                      onSelected: (valore) {
+                        ref
+                            .read(sharedPreferencesProvider)
+                            .setBool(_chiaveMostraTerminati, valore);
+                        setState(() => _mostraTerminati = valore);
+                      },
+                    ),
+                    if (filtriAttivi) ...[
+                      ActionChip(
+                        avatar: const Icon(Icons.close, size: 16),
+                        label: const Text('Rimuovi filtri'),
+                        onPressed: () => setState(() {
+                          _marcaFiltro = null;
+                          _categoriaFiltro = null;
+                          _ricerca = '';
+                          _ricercaController.clear();
+                        }),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 14),
                 if (visibili.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    padding: const EdgeInsets.symmetric(vertical: 40),
                     child: Column(
                       children: [
                         Icon(
                           Icons.inventory_2_outlined,
-                          size: 48,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          size: 44,
+                          color: _accent.withValues(alpha: 0.6),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           'Nessun prodotto',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Aggiungi il tuo primo cosmetico per iniziare '
-                          'a tracciare le scadenze',
+                        Text(
+                          prodottiProfilo.isEmpty
+                              ? 'Tocca "Aggiungi prodotto" per registrare '
+                                    'il primo cosmetico.'
+                              : 'Nessun prodotto corrisponde a ricerca '
+                                    'e filtri.',
                           textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
                     ),
@@ -633,18 +535,8 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
                 else
                   for (final prodotto in visibili) ...[
                     _cardProdotto(prodotto, adesso),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                   ],
-                const SizedBox(height: 16),
-                Text(
-                  'Dashboard',
-                  style: GoogleFonts.playfairDisplay(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _dashboard(statisticheBeauty(prodottiProfilo, adesso)),
               ],
             ),
           ),
@@ -653,11 +545,206 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
     );
   }
 
+  Widget _chipFiltro({
+    required String etichetta,
+    required bool selezionato,
+    required VoidCallback onTap,
+  }) {
+    return FilterChip(
+      label: Text(etichetta),
+      avatar: const Icon(Icons.arrow_drop_down, size: 18),
+      showCheckmark: false,
+      selected: selezionato,
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  /// Scelta marca/categoria in un foglio dal basso, con voci di
+  /// dimensione normale invece del menu a tendina.
+  Future<void> _scegliFiltro({
+    required String titolo,
+    required String tutteLabel,
+    required List<String> valori,
+    required String? selezionato,
+    required ValueChanged<String?> onScelta,
+  }) async {
+    final scelta = await showModalBottomSheet<({bool scelto, String? valore})>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        Widget voce(String etichetta, String? valore) {
+          final attiva = selezionato == valore;
+          return ListTile(
+            dense: true,
+            title: Text(etichetta),
+            trailing: attiva
+                ? const Icon(Icons.check, color: _accent, size: 20)
+                : null,
+            onTap: () =>
+                Navigator.pop(sheetContext, (scelto: true, valore: valore)),
+          );
+        }
+
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text(
+                  titolo,
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 12),
+                  children: [
+                    voce(tutteLabel, null),
+                    for (final valore in valori) voce(valore, valore),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (scelta != null && scelta.scelto) onScelta(scelta.valore);
+  }
+
+  Widget _dashboard(StatisticheBeauty statistiche) {
+    final celle = <(IconData, String, int, Color)>[
+      (Icons.inventory_2_outlined, 'Totale', statistiche.totale, _accent),
+      (Icons.lock_open_outlined, 'Aperti', statistiche.aperti, _accent),
+      (Icons.auto_awesome_outlined, 'Nuovi', statistiche.nuovi, _accent),
+      (
+        Icons.warning_amber_rounded,
+        'Scaduti',
+        statistiche.scaduti,
+        statistiche.scaduti > 0 ? Theme.of(context).colorScheme.error : _accent,
+      ),
+    ];
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+        child: Row(
+          children: [
+            for (final (icona, etichetta, valore, colore) in celle)
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icona, color: colore, size: 20),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$valore',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: colore == _accent ? null : colore,
+                      ),
+                    ),
+                    Text(
+                      etichetta,
+                      style: const TextStyle(fontSize: 12),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bannerScadenze(StatisticheBeauty statistiche) {
+    const arancione = Color(0xFFF59E0B);
+    final inScadenza = statistiche.inScadenzaEntro7Giorni;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: arancione.withValues(alpha: 0.10),
+        border: Border.all(color: arancione.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: arancione,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  inScadenza.length == 1
+                      ? '1 prodotto scade entro 7 giorni'
+                      : '${inScadenza.length} prodotti scadono '
+                            'entro 7 giorni',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final prodotto in inScadenza.take(3))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      prodotto.nome,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  Text(
+                    prodotto.giorniRimanenti(DateTime.now()) == 0
+                        ? 'Scade oggi!'
+                        : '${prodotto.giorniRimanenti(DateTime.now())} giorni',
+                    style: const TextStyle(
+                      color: arancione,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (inScadenza.length > 3)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '+${inScadenza.length - 3} altri prodotti',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _cardProdotto(ProdottoBeauty prodotto, DateTime adesso) {
     final formatoData = DateFormat('dd MMM yyyy', 'it_IT');
     final scadenza = prodotto.scadenzaCalcolata;
     final stato = prodotto.statoScadenza(adesso);
     final giorni = prodotto.giorniRimanenti(adesso);
+    final attenuata = prodotto.nonPiuUtilizzato || prodotto.finito;
 
     return Dismissible(
       key: ValueKey('beauty-${prodotto.id}'),
@@ -666,238 +753,235 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
       background: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.error,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
         ),
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete_outline, color: Colors.white, size: 28),
+        child: const Icon(Icons.delete_outline, color: Colors.white, size: 24),
       ),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          onTap: () => _apriForm(prodotto),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Foto con badge Aperto/Nuovo
-                Stack(
-                  children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(8),
-                          topRight: Radius.circular(8),
-                          bottomLeft: Radius.circular(8),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: prodotto.fotoBase64 != null
-                          ? Image.memory(
-                              base64Decode(prodotto.fotoBase64!),
-                              fit: BoxFit.cover,
-                              cacheWidth: 240,
-                              gaplessPlayback: true,
-                            )
-                          : Icon(
-                              prodotto.aperto
-                                  ? Icons.inventory_2_outlined
-                                  : Icons.inventory_outlined,
-                              size: 32,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
+      child: Opacity(
+        opacity: attenuata ? 0.65 : 1,
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            onTap: () => _apriForm(prodotto),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
                         decoration: BoxDecoration(
                           color: Theme.of(
                             context,
                           ).colorScheme.surfaceContainerHighest,
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(6),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: prodotto.fotoBase64 != null
+                            ? Image.memory(
+                                base64Decode(prodotto.fotoBase64!),
+                                fit: BoxFit.cover,
+                                cacheWidth: 192,
+                                gaplessPlayback: true,
+                              )
+                            : Icon(
+                                Icons.inventory_2_outlined,
+                                size: 26,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: const BorderRadius.only(
+                              bottomLeft: Radius.circular(12),
+                              bottomRight: Radius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            prodotto.aperto ? 'Aperto' : 'Nuovo',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                        child: Text(
-                          prodotto.aperto ? 'Aperto' : 'Nuovo',
-                          style: const TextStyle(fontSize: 10),
-                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  prodotto.nome,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (prodotto.marca != null &&
-                                    prodotto.marca!.isNotEmpty)
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Text(
-                                    prodotto.marca!,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
+                                    prodotto.nome,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                              ],
+                                  if (prodotto.marca != null &&
+                                      prodotto.marca!.isNotEmpty)
+                                    Text(
+                                      prodotto.marca!,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            tooltip: 'Modifica',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _apriForm(prodotto),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (prodotto.categoria != null &&
-                              prodotto.categoria!.isNotEmpty)
-                            _badge(
-                              prodotto.categoria!,
-                              Theme.of(context).colorScheme.onSurfaceVariant,
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              tooltip: 'Modifica',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              onPressed: () => _apriForm(prodotto),
                             ),
-                          if (prodotto.nonPiuUtilizzato)
-                            _badge(
-                              'Prodotto non più utilizzato',
-                              Theme.of(context).colorScheme.error,
-                            ),
-                          if (prodotto.apertoIl != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (prodotto.categoria != null &&
+                                prodotto.categoria!.isNotEmpty)
+                              _badge(
+                                prodotto.categoria!,
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            if (prodotto.nonPiuUtilizzato)
+                              _badge(
+                                'Non più utilizzato',
+                                Theme.of(context).colorScheme.error,
+                              ),
+                            if (prodotto.apertoIl != null)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.calendar_month_outlined,
+                                    size: 13,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    formatoData.format(prodotto.apertoIl!),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                        if (scadenza != null && stato != null) ...[
+                          const SizedBox(height: 8),
+                          if (stato == StatoScadenza.scaduto)
+                            if (prodotto.finito)
+                              _badgeStato(
+                                'Finito',
+                                const Color(0xFF16A34A),
+                                icona: Icons.check_circle_outline,
+                              )
+                            else if (prodotto.quantitaRimasta != null)
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      _badgeStato(
+                                        'Scaduto',
+                                        const Color(0xFF737373),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        '${prodotto.quantitaRimasta}% rimasto',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: LinearProgressIndicator(
+                                      value: prodotto.quantitaRimasta! / 100,
+                                      minHeight: 5,
+                                      color: const Color(0xFFF59E0B),
+                                      backgroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              _badgeStato('Scaduto', const Color(0xFF737373))
+                          else
+                            Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                const Icon(
-                                  Icons.calendar_month_outlined,
-                                  size: 14,
+                                _badgeStato(
+                                  '$giorni giorni',
+                                  _coloreStato(stato),
                                 ),
-                                const SizedBox(width: 4),
                                 Text(
-                                  formatoData.format(prodotto.apertoIl!),
+                                  'Scade il ${formatoData.format(scadenza)}',
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
                             ),
                         ],
-                      ),
-                      if (scadenza != null && stato != null) ...[
-                        const SizedBox(height: 8),
-                        if (stato == StatoScadenza.scaduto)
-                          if (prodotto.finito)
-                            _badgeStato(
-                              'Finito',
-                              const Color(0xFF16A34A),
-                              icona: Icons.check_circle_outline,
-                            )
-                          else if (prodotto.quantitaRimasta != null)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    _badgeStato(
-                                      'Scaduto',
-                                      const Color(0xFF737373),
-                                    ),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.speed_outlined,
-                                          size: 14,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${prodotto.quantitaRimasta}% rimasto',
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.bodySmall,
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: LinearProgressIndicator(
-                                    value: prodotto.quantitaRimasta! / 100,
-                                    minHeight: 6,
-                                    color: const Color(0xFFF59E0B),
-                                    backgroundColor: Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
-                                  ),
-                                ),
-                              ],
-                            )
-                          else
-                            _badgeStato('Scaduto', const Color(0xFF737373))
-                        else
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _badgeStato(
-                                '$giorni giorni',
-                                _coloreStato(stato),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Scade il ${formatoData.format(scadenza)}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
+                        if (scadenza == null && !prodotto.aperto) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Apri il prodotto per calcolare la scadenza',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(fontStyle: FontStyle.italic),
                           ),
+                        ],
                       ],
-                      if (scadenza == null && !prodotto.aperto) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Apri il prodotto per calcolare la scadenza',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(fontStyle: FontStyle.italic),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -921,7 +1005,7 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
         color: colore.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(testo, style: TextStyle(fontSize: 10, color: colore)),
+      child: Text(testo, style: TextStyle(fontSize: 11, color: colore)),
     );
   }
 
@@ -950,174 +1034,6 @@ class _BeautyScreenState extends ConsumerState<BeautyScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _dashboard(StatisticheBeauty statistiche) {
-    final celle = <(IconData, String, int, Color)>[
-      (Icons.auto_awesome, 'Totale', statistiche.totale, Colors.grey),
-      (Icons.inventory_2_outlined, 'Aperti', statistiche.aperti, _primario),
-      (Icons.inventory_outlined, 'Nuovi', statistiche.nuovi, _ciano),
-      (
-        Icons.cancel_outlined,
-        'Scaduti',
-        statistiche.scaduti,
-        Theme.of(context).colorScheme.error,
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 2.4,
-          children: [
-            for (final (icona, etichetta, valore, colore) in celle)
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: colore.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(icona, color: colore, size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$valore',
-                            style: GoogleFonts.playfairDisplay(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            etichetta,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (statistiche.inScadenzaEntro7Giorni.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF59E0B).withValues(alpha: 0.10),
-              border: Border.all(
-                color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.20),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.warning_amber_rounded,
-                        color: Color(0xFFF59E0B),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Attenzione!',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            statistiche.inScadenzaEntro7Giorni.length == 1
-                                ? '1 prodotto scade entro 7 giorni'
-                                : '${statistiche.inScadenzaEntro7Giorni.length} '
-                                      'prodotti scadono entro 7 giorni',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                for (final prodotto in statistiche.inScadenzaEntro7Giorni.take(
-                  3,
-                )) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surface.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            prodotto.nome,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                        Text(
-                          prodotto.giorniRimanenti(DateTime.now()) == 0
-                              ? 'Scade oggi!'
-                              : '${prodotto.giorniRimanenti(DateTime.now())} giorni',
-                          style: const TextStyle(
-                            color: Color(0xFFF59E0B),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (statistiche.inScadenzaEntro7Giorni.length > 3)
-                  Center(
-                    child: Text(
-                      '+${statistiche.inScadenzaEntro7Giorni.length - 3} '
-                      'altri prodotti',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

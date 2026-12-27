@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
@@ -11,10 +10,11 @@ import '../models/prodotto_beauty.dart';
 import '../providers/beauty_provider.dart';
 import '../services/beauty_service.dart';
 
-/// Form di aggiunta/modifica prodotto, replica di quello di
-/// Beauty Shelf Life: foto (camera, galleria o URL), nome, marca,
+/// Form di aggiunta/modifica prodotto in un foglio dal basso, come
+/// quello di Bobine: foto (camera, galleria o URL), nome, marca,
 /// categoria, aperto + data, PAO, scadenza fissa e, per i prodotti
-/// già scaduti, finito / quantità rimasta.
+/// già scaduti, finito / quantità rimasta. Annulla e Salva restano
+/// fissi in basso, sopra la tastiera.
 class BeautyProdottoForm extends ConsumerStatefulWidget {
   /// Prodotto da modificare, oppure null per aggiungerne uno nuovo.
   final ProdottoBeauty? prodotto;
@@ -235,368 +235,505 @@ class _BeautyProdottoFormState extends ConsumerState<BeautyProdottoForm> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final formatoData = DateFormat('dd MMMM yyyy', 'it_IT');
-    final scaduto = _scaduto;
+  InputDecoration _decorazione(String label, {String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    );
+  }
 
-    return AlertDialog(
-      title: Text(
-        _modifica ? 'Modifica Prodotto' : 'Aggiungi Prodotto',
-        style: GoogleFonts.playfairDisplay(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
+  Widget _rigaSwitch({
+    required String titolo,
+    required String descrizione,
+    required bool valore,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titolo,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(descrizione, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Switch(value: valore, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+
+  Widget _campoData({
+    required String etichetta,
+    required DateTime? data,
+    required ValueChanged<DateTime> onScelta,
+  }) {
+    final formatoData = DateFormat('dd MMMM yyyy', 'it_IT');
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _scegliData(iniziale: data, onScelta: onScelta),
+      child: InputDecorator(
+        decoration: _decorazione(etichetta),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                data == null ? 'Seleziona data' : formatoData.format(data),
+                style: const TextStyle(fontSize: 15),
+              ),
+            ),
+            Icon(
+              Icons.calendar_month_outlined,
+              size: 20,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ],
         ),
       ),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Foto
-              const _Etichetta('Foto'),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scaduto = _scaduto;
+    final altezzaMassima = MediaQuery.of(context).size.height * 0.92;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: altezzaMassima),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
+              child: Row(
                 children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Theme.of(context).dividerColor,
-                          ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: _fotoInCorso
-                            ? const Center(child: CircularProgressIndicator())
-                            : _fotoBase64 != null
-                            ? Image.memory(
-                                base64Decode(_fotoBase64!),
-                                fit: BoxFit.cover,
-                                cacheWidth: 240,
-                              )
-                            : Icon(
-                                Icons.image_outlined,
-                                size: 32,
+                  Expanded(
+                    child: Text(
+                      _modifica ? 'Modifica prodotto' : 'Nuovo prodotto',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Chiudi',
+                    onPressed: _salvataggioInCorso
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Foto
+                    const _Etichetta('Foto'),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Stack(
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
                                 color: Theme.of(
                                   context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                      ),
-                      if (_fotoBase64 != null && !_fotoInCorso)
-                        Positioned(
-                          top: -8,
-                          right: -8,
-                          child: Material(
-                            color: Theme.of(context).colorScheme.error,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () => setState(() => _fotoBase64 = null),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.close,
-                                  size: 14,
-                                  color: Colors.white,
+                                ).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Theme.of(context).dividerColor,
                                 ),
                               ),
+                              clipBehavior: Clip.antiAlias,
+                              child: _fotoInCorso
+                                  ? const Center(
+                                      child: CircularProgressIndicator(),
+                                    )
+                                  : _fotoBase64 != null
+                                  ? Image.memory(
+                                      base64Decode(_fotoBase64!),
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 216,
+                                    )
+                                  : Icon(
+                                      Icons.image_outlined,
+                                      size: 28,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
                             ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _fotoInCorso
-                              ? null
-                              : () => _scegliFoto(ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera_outlined),
-                          label: const Text('Camera'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _fotoInCorso
-                              ? null
-                              : () => _scegliFoto(ImageSource.gallery),
-                          icon: const Icon(Icons.image_outlined),
-                          label: const Text('Galleria'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _fotoInCorso
-                              ? null
-                              : () => setState(
-                                  () => _mostraUrlFoto = !_mostraUrlFoto,
+                            if (_fotoBase64 != null && !_fotoInCorso)
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Material(
+                                  color: Theme.of(context).colorScheme.error,
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () =>
+                                        setState(() => _fotoBase64 = null),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(3),
+                                      child: Icon(
+                                        Icons.close,
+                                        size: 12,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                          icon: const Icon(Icons.link),
-                          label: const Text('URL'),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _pulsanteFoto(
+                                icona: Icons.photo_camera_outlined,
+                                etichetta: 'Camera',
+                                onPressed: _fotoInCorso
+                                    ? null
+                                    : () => _scegliFoto(ImageSource.camera),
+                              ),
+                              _pulsanteFoto(
+                                icona: Icons.image_outlined,
+                                etichetta: 'Galleria',
+                                onPressed: _fotoInCorso
+                                    ? null
+                                    : () => _scegliFoto(ImageSource.gallery),
+                              ),
+                              _pulsanteFoto(
+                                icona: Icons.link,
+                                etichetta: 'URL',
+                                onPressed: _fotoInCorso
+                                    ? null
+                                    : () => setState(
+                                        () => _mostraUrlFoto = !_mostraUrlFoto,
+                                      ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-              if (_mostraUrlFoto) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _urlFotoController,
-                        keyboardType: TextInputType.url,
-                        decoration: const InputDecoration(
-                          hintText: 'https://...',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: _fotoInCorso ? null : _aggiungiFotoDaUrl,
-                      child: const Text('Aggiungi'),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 16),
-
-              TextField(
-                controller: _nomeController,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Nome *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _marcaController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Marca',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _categoriaController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Categoria',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Prodotto Aperto'),
-                subtitle: const Text(
-                  'Attiva per calcolare la scadenza con PAO',
-                ),
-                value: _aperto,
-                onChanged: (valore) => setState(() {
-                  _aperto = valore;
-                  if (valore && _apertoIl == null) {
-                    _apertoIl = DateTime.now();
-                  }
-                }),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Prodotto non più utilizzato'),
-                subtitle: const Text(
-                  'Nascondi il prodotto dalla lista principale',
-                ),
-                value: _nonPiuUtilizzato,
-                onChanged: (valore) =>
-                    setState(() => _nonPiuUtilizzato = valore),
-              ),
-
-              if (_aperto) ...[
-                const _Etichetta('Data Apertura'),
-                OutlinedButton.icon(
-                  onPressed: () => _scegliData(
-                    iniziale: _apertoIl,
-                    onScelta: (data) => setState(() => _apertoIl = data),
-                  ),
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: Text(
-                    _apertoIl == null
-                        ? 'Seleziona data'
-                        : formatoData.format(_apertoIl!),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              const _Etichetta('PAO (Period After Opening)'),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 96,
-                    child: TextField(
-                      controller: _paoController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text('mesi'),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('Scadenza fissa (ignora PAO)'),
-                value: _scadenzaFissa,
-                onChanged: (valore) =>
-                    setState(() => _scadenzaFissa = valore ?? false),
-              ),
-              if (_scadenzaFissa) ...[
-                OutlinedButton.icon(
-                  onPressed: () => _scegliData(
-                    iniziale: _scadenzaFissaData,
-                    onScelta: (data) =>
-                        setState(() => _scadenzaFissaData = data),
-                  ),
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: Text(
-                    _scadenzaFissaData == null
-                        ? 'Seleziona data scadenza'
-                        : formatoData.format(_scadenzaFissaData!),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              if (scaduto) ...[
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.08),
-                    border: Border.all(
-                      color: Colors.grey.withValues(alpha: 0.4),
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
+                    if (_mostraUrlFoto) ...[
+                      const SizedBox(height: 10),
+                      Row(
                         children: [
-                          Icon(Icons.check_circle_outline, color: Colors.grey),
-                          SizedBox(width: 8),
-                          Text(
-                            'Prodotto scaduto',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey,
+                          Expanded(
+                            child: TextField(
+                              controller: _urlFotoController,
+                              keyboardType: TextInputType.url,
+                              decoration: _decorazione(
+                                'URL foto',
+                                hint: 'https://...',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(
+                            onPressed: _fotoInCorso ? null : _aggiungiFotoDaUrl,
+                            child: const Text('Aggiungi'),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: _nomeController,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: _decorazione('Nome *'),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _marcaController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: _decorazione('Marca'),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _categoriaController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: _decorazione('Categoria'),
+                    ),
+                    const SizedBox(height: 10),
+                    _rigaSwitch(
+                      titolo: 'Prodotto aperto',
+                      descrizione:
+                          'Attiva per calcolare la scadenza con il PAO',
+                      valore: _aperto,
+                      onChanged: (valore) => setState(() {
+                        _aperto = valore;
+                        if (valore && _apertoIl == null) {
+                          _apertoIl = DateTime.now();
+                        }
+                      }),
+                    ),
+                    if (_aperto) ...[
+                      const SizedBox(height: 6),
+                      _campoData(
+                        etichetta: 'Data di apertura',
+                        data: _apertoIl,
+                        onScelta: (data) => setState(() => _apertoIl = data),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 120,
+                          child: TextField(
+                            controller: _paoController,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: _decorazione('PAO', hint: '12'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'mesi dall\'apertura',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: _scadenzaFissa,
+                            visualDensity: VisualDensity.compact,
+                            onChanged: (valore) => setState(
+                              () => _scadenzaFissa = valore ?? false,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Expanded(
+                            child: Text(
+                              'Scadenza fissa (ignora il PAO)',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Prodotto finito'),
-                        subtitle: const Text('Hai consumato tutto il prodotto'),
-                        value: _finito,
-                        onChanged: (valore) => setState(() {
-                          _finito = valore;
-                          if (valore) _quantitaRimasta = null;
-                        }),
+                    ),
+                    if (_scadenzaFissa) ...[
+                      const SizedBox(height: 6),
+                      _campoData(
+                        etichetta: 'Data di scadenza',
+                        data: _scadenzaFissaData,
+                        onScelta: (data) =>
+                            setState(() => _scadenzaFissaData = data),
                       ),
-                      if (!_finito) ...[
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Prodotto rimasto'),
-                            Text(
-                              '${_quantitaRimasta ?? 50}%',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Slider(
-                          value: (_quantitaRimasta ?? 50).toDouble(),
-                          min: 0,
-                          max: 100,
-                          divisions: 20,
-                          onChanged: (valore) =>
-                              setState(() => _quantitaRimasta = valore.round()),
-                        ),
-                        const Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('0%', style: TextStyle(fontSize: 10)),
-                            Text('50%', style: TextStyle(fontSize: 10)),
-                            Text('100%', style: TextStyle(fontSize: 10)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: (_quantitaRimasta ?? 50) / 100,
-                            minHeight: 8,
-                            color: const Color(0xFFF59E0B),
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest,
-                          ),
-                        ),
-                      ],
                     ],
-                  ),
+                    _rigaSwitch(
+                      titolo: 'Prodotto non più utilizzato',
+                      descrizione:
+                          'Nascondi il prodotto dalla lista principale',
+                      valore: _nonPiuUtilizzato,
+                      onChanged: (valore) =>
+                          setState(() => _nonPiuUtilizzato = valore),
+                    ),
+                    if (scaduto) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withValues(alpha: 0.08),
+                          border: Border.all(
+                            color: Colors.grey.withValues(alpha: 0.35),
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(
+                                  Icons.check_circle_outline,
+                                  color: Colors.grey,
+                                  size: 20,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Prodotto scaduto',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            _rigaSwitch(
+                              titolo: 'Prodotto finito',
+                              descrizione: 'Hai consumato tutto il prodotto',
+                              valore: _finito,
+                              onChanged: (valore) => setState(() {
+                                _finito = valore;
+                                if (valore) _quantitaRimasta = null;
+                              }),
+                            ),
+                            if (!_finito) ...[
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Prodotto rimasto'),
+                                  Text(
+                                    '${_quantitaRimasta ?? 50}%',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Slider(
+                                value: (_quantitaRimasta ?? 50).toDouble(),
+                                min: 0,
+                                max: 100,
+                                divisions: 20,
+                                onChanged: (valore) => setState(
+                                  () => _quantitaRimasta = valore.round(),
+                                ),
+                              ),
+                              const Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text('0%', style: TextStyle(fontSize: 11)),
+                                  Text('50%', style: TextStyle(fontSize: 11)),
+                                  Text('100%', style: TextStyle(fontSize: 11)),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: (_quantitaRimasta ?? 50) / 100,
+                                  minHeight: 6,
+                                  color: const Color(0xFFF59E0B),
+                                  backgroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHighest,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 12),
-              ],
-            ],
-          ),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _salvataggioInCorso
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        child: const Text('Annulla'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1E8FE8),
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed:
+                            _nomeController.text.trim().isEmpty ||
+                                _salvataggioInCorso
+                            ? null
+                            : _salva,
+                        child: _salvataggioInCorso
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(_modifica ? 'Salva' : 'Aggiungi'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _salvataggioInCorso
-              ? null
-              : () => Navigator.of(context).pop(),
-          child: const Text('Annulla'),
-        ),
-        FilledButton(
-          onPressed: _nomeController.text.trim().isEmpty || _salvataggioInCorso
-              ? null
-              : _salva,
-          child: _salvataggioInCorso
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(_modifica ? 'Salva' : 'Aggiungi'),
-        ),
-      ],
+    );
+  }
+
+  Widget _pulsanteFoto({
+    required IconData icona,
+    required String etichetta,
+    required VoidCallback? onPressed,
+  }) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icona, size: 18),
+      label: Text(etichetta),
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
     );
   }
 }

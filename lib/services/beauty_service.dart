@@ -11,8 +11,7 @@ import '../models/prodotto_beauty.dart';
 ///
 /// Collezioni `beauty_profili` e `beauty_prodotti`, coperte dalle stesse
 /// regole degli altri moduli: legge e scrive solo l'account Firebase di
-/// Luca. Nessun collegamento con la vecchia app o con Supabase: i dati
-/// esistenti arrivano una tantum dal file di importazione.
+/// Luca. Nessun collegamento con la vecchia app o con Supabase.
 class BeautyFirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -27,8 +26,8 @@ class BeautyFirestoreService {
       final profili = snapshot.docs
           .map((doc) => ProfiloBeauty.fromMap(doc.data(), doc.id))
           .toList();
-      // Ordine stabile: id numerico crescente per i profili importati
-      // (Luca, Lory, Fede), poi nome.
+      // Ordine stabile: id numerico crescente (Luca, Lory, Fede),
+      // poi nome.
       profili.sort((a, b) {
         final idA = int.tryParse(a.id);
         final idB = int.tryParse(b.id);
@@ -67,7 +66,7 @@ class BeautyFirestoreService {
     await _prodotti.doc(id).delete();
   }
 
-  /// Crea i tre profili vuoti per partire da zero senza importazione.
+  /// Crea i tre profili vuoti (prima apertura, collezione vuota).
   Future<void> creaProfiliVuoti() async {
     final batch = _firestore.batch();
     const nomi = ['Luca', 'Lory', 'Fede'];
@@ -75,43 +74,6 @@ class BeautyFirestoreService {
       batch.set(_profili.doc('${i + 1}'), {'nome': nomi[i]});
     }
     await batch.commit();
-  }
-
-  /// Importazione una tantum dal file preparato dalla vecchia app.
-  ///
-  /// Scrive profili e prodotti con gli id originali: rieseguirla non
-  /// duplica nulla. Alla fine rilegge i conteggi per profilo da
-  /// Firestore e li confronta con quelli attesi dal file.
-  Future<Map<String, int>> importa(ImportBeauty dati) async {
-    final batch = _firestore.batch();
-    for (final profilo in dati.profili) {
-      batch.set(_profili.doc(profilo.id), profilo.toMap());
-    }
-    for (final prodotto in dati.prodotti) {
-      batch.set(_prodotti.doc(prodotto.id), prodotto.toMap());
-    }
-    await batch.commit();
-
-    final snapshot = await _prodotti.get();
-    final nomi = {for (final profilo in dati.profili) profilo.id: profilo.nome};
-    final conteggi = <String, int>{
-      for (final profilo in dati.profili) profilo.nome: 0,
-    };
-    for (final doc in snapshot.docs) {
-      final profiloId = doc.data()['profiloId']?.toString() ?? '';
-      final nome = nomi[profiloId];
-      if (nome != null) conteggi[nome] = (conteggi[nome] ?? 0) + 1;
-    }
-    final attesi = dati.conteggiPerProfilo;
-    for (final nome in attesi.keys) {
-      if (conteggi[nome] != attesi[nome]) {
-        throw StateError(
-          'Importazione non verificata per $nome: attesi '
-          '${attesi[nome]} prodotti, trovati ${conteggi[nome]}.',
-        );
-      }
-    }
-    return conteggi;
   }
 
   /// Scarica una foto da URL e la restituisce compressa in base64,
