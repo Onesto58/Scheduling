@@ -1,0 +1,621 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+
+import '../models/prodotto_beauty.dart';
+import '../providers/beauty_provider.dart';
+import '../services/beauty_service.dart';
+
+/// Form di aggiunta/modifica prodotto, replica di quello di
+/// Beauty Shelf Life: foto (camera, galleria o URL), nome, marca,
+/// categoria, aperto + data, PAO, scadenza fissa e, per i prodotti
+/// già scaduti, finito / quantità rimasta.
+class BeautyProdottoForm extends ConsumerStatefulWidget {
+  /// Prodotto da modificare, oppure null per aggiungerne uno nuovo.
+  final ProdottoBeauty? prodotto;
+
+  /// Profilo a cui appartiene (o apparterrà) il prodotto.
+  final String profiloId;
+
+  const BeautyProdottoForm({super.key, required this.profiloId, this.prodotto});
+
+  @override
+  ConsumerState<BeautyProdottoForm> createState() => _BeautyProdottoFormState();
+}
+
+class _BeautyProdottoFormState extends ConsumerState<BeautyProdottoForm> {
+  final _nomeController = TextEditingController();
+  final _marcaController = TextEditingController();
+  final _categoriaController = TextEditingController();
+  final _paoController = TextEditingController();
+  final _urlFotoController = TextEditingController();
+
+  String? _fotoBase64;
+  bool _aperto = false;
+  DateTime? _apertoIl;
+  bool _scadenzaFissa = false;
+  DateTime? _scadenzaFissaData;
+  bool _finito = false;
+  int? _quantitaRimasta;
+  bool _nonPiuUtilizzato = false;
+
+  bool _mostraUrlFoto = false;
+  bool _fotoInCorso = false;
+  bool _salvataggioInCorso = false;
+
+  bool get _modifica => widget.prodotto != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final prodotto = widget.prodotto;
+    if (prodotto != null) {
+      _nomeController.text = prodotto.nome;
+      _marcaController.text = prodotto.marca ?? '';
+      _categoriaController.text = prodotto.categoria ?? '';
+      _fotoBase64 = prodotto.fotoBase64;
+      _paoController.text = prodotto.paoMesi?.toString() ?? '';
+      _aperto = prodotto.aperto;
+      _apertoIl = prodotto.apertoIl;
+      _scadenzaFissa = prodotto.scadenzaFissa;
+      _scadenzaFissaData = prodotto.scadenzaFissaData;
+      _finito = prodotto.finito;
+      _quantitaRimasta = prodotto.quantitaRimasta;
+      _nonPiuUtilizzato = prodotto.nonPiuUtilizzato;
+    }
+    _nomeController.addListener(_aggiorna);
+    _paoController.addListener(_aggiorna);
+  }
+
+  void _aggiorna() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _nomeController.dispose();
+    _marcaController.dispose();
+    _categoriaController.dispose();
+    _paoController.dispose();
+    _urlFotoController.dispose();
+    super.dispose();
+  }
+
+  int? get _paoMesi {
+    final testo = _paoController.text.trim();
+    if (testo.isEmpty) return null;
+    return int.tryParse(testo);
+  }
+
+  /// Come nella vecchia app, la sezione "Prodotto scaduto" compare solo
+  /// modificando un prodotto che risulta scaduto con i valori attuali
+  /// del form.
+  bool get _scaduto {
+    final prodotto = widget.prodotto;
+    if (prodotto == null) return false;
+    final daValutare = ProdottoBeauty(
+      id: prodotto.id,
+      profiloId: prodotto.profiloId,
+      nome: prodotto.nome,
+      paoMesi: _paoMesi,
+      apertoIl: _aperto ? (_apertoIl ?? DateTime.now()) : null,
+      scadenzaFissa: _scadenzaFissa,
+      scadenzaFissaData: _scadenzaFissa ? _scadenzaFissaData : null,
+    );
+    return daValutare.statoScadenza(DateTime.now()) == StatoScadenza.scaduto;
+  }
+
+  Future<void> _scegliFoto(ImageSource sorgente) async {
+    if (_fotoInCorso) return;
+    setState(() => _fotoInCorso = true);
+    try {
+      final scelta = await ImagePicker().pickImage(
+        source: sorgente,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
+      );
+      if (scelta == null) return;
+      final bytes = await scelta.readAsBytes();
+      final compressa = comprimiFoto(bytes);
+      if (mounted) setState(() => _fotoBase64 = compressa);
+    } catch (e) {
+      _mostraErrore('Foto non caricata: $e');
+    } finally {
+      if (mounted) setState(() => _fotoInCorso = false);
+    }
+  }
+
+  Future<void> _aggiungiFotoDaUrl() async {
+    final url = _urlFotoController.text.trim();
+    if (url.isEmpty || _fotoInCorso) return;
+    setState(() => _fotoInCorso = true);
+    try {
+      final compressa = await ref.read(beautyServiceProvider).fotoDaUrl(url);
+      if (!mounted) return;
+      setState(() {
+        _fotoBase64 = compressa;
+        _mostraUrlFoto = false;
+        _urlFotoController.clear();
+      });
+    } catch (e) {
+      _mostraErrore('Foto da URL non scaricata: $e');
+    } finally {
+      if (mounted) setState(() => _fotoInCorso = false);
+    }
+  }
+
+  void _mostraErrore(String messaggio) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(messaggio)));
+  }
+
+  Future<void> _scegliData({
+    required DateTime? iniziale,
+    required ValueChanged<DateTime> onScelta,
+  }) async {
+    final oggi = DateTime.now();
+    final scelta = await showDatePicker(
+      context: context,
+      initialDate: iniziale ?? oggi,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(oggi.year + 15),
+      locale: const Locale('it', 'IT'),
+    );
+    if (scelta != null) onScelta(scelta);
+  }
+
+  Future<void> _salva() async {
+    final nome = _nomeController.text.trim();
+    if (nome.isEmpty || _salvataggioInCorso) return;
+    final pao = _paoMesi;
+    if (_paoController.text.trim().isNotEmpty &&
+        (pao == null || pao < 1 || pao > 60)) {
+      _mostraErrore('PAO: inserisci un numero di mesi tra 1 e 60.');
+      return;
+    }
+    if (_scadenzaFissa && _scadenzaFissaData == null) {
+      _mostraErrore('Scegli la data di scadenza fissa.');
+      return;
+    }
+
+    final scaduto = _scaduto;
+    final prodotto = ProdottoBeauty(
+      id: widget.prodotto?.id ?? '',
+      profiloId: widget.profiloId,
+      nome: nome,
+      marca: _marcaController.text.trim().isEmpty
+          ? null
+          : _marcaController.text.trim(),
+      categoria: _categoriaController.text.trim().isEmpty
+          ? null
+          : _categoriaController.text.trim(),
+      fotoBase64: _fotoBase64,
+      paoMesi: pao,
+      apertoIl: _aperto ? (_apertoIl ?? DateTime.now()) : null,
+      scadenzaFissa: _scadenzaFissa,
+      scadenzaFissaData: _scadenzaFissa ? _scadenzaFissaData : null,
+      // Come nella vecchia app: finito e quantità rimasta valgono
+      // solo per i prodotti scaduti.
+      finito: scaduto ? _finito : false,
+      quantitaRimasta: scaduto && !_finito ? _quantitaRimasta : null,
+      nonPiuUtilizzato: _nonPiuUtilizzato,
+      creatoIl: widget.prodotto?.creatoIl ?? DateTime.now(),
+    );
+
+    setState(() => _salvataggioInCorso = true);
+    try {
+      await ref.read(beautyServiceProvider).salvaProdotto(prodotto);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _modifica
+                ? 'Prodotto aggiornato con successo!'
+                : 'Prodotto aggiunto con successo!',
+          ),
+        ),
+      );
+    } catch (e) {
+      _mostraErrore(
+        _modifica
+            ? 'Errore durante l\'aggiornamento del prodotto: $e'
+            : 'Errore durante l\'aggiunta del prodotto: $e',
+      );
+    } finally {
+      if (mounted) setState(() => _salvataggioInCorso = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formatoData = DateFormat('dd MMMM yyyy', 'it_IT');
+    final scaduto = _scaduto;
+
+    return AlertDialog(
+      title: Text(
+        _modifica ? 'Modifica Prodotto' : 'Aggiungi Prodotto',
+        style: GoogleFonts.playfairDisplay(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Foto
+              const _Etichetta('Foto'),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 80,
+                        height: 80,
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Theme.of(context).dividerColor,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: _fotoInCorso
+                            ? const Center(child: CircularProgressIndicator())
+                            : _fotoBase64 != null
+                            ? Image.memory(
+                                base64Decode(_fotoBase64!),
+                                fit: BoxFit.cover,
+                                cacheWidth: 240,
+                              )
+                            : Icon(
+                                Icons.image_outlined,
+                                size: 32,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                      ),
+                      if (_fotoBase64 != null && !_fotoInCorso)
+                        Positioned(
+                          top: -8,
+                          right: -8,
+                          child: Material(
+                            color: Theme.of(context).colorScheme.error,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => setState(() => _fotoBase64 = null),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.close,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _fotoInCorso
+                              ? null
+                              : () => _scegliFoto(ImageSource.camera),
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text('Camera'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _fotoInCorso
+                              ? null
+                              : () => _scegliFoto(ImageSource.gallery),
+                          icon: const Icon(Icons.image_outlined),
+                          label: const Text('Galleria'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _fotoInCorso
+                              ? null
+                              : () => setState(
+                                  () => _mostraUrlFoto = !_mostraUrlFoto,
+                                ),
+                          icon: const Icon(Icons.link),
+                          label: const Text('URL'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_mostraUrlFoto) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _urlFotoController,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          hintText: 'https://...',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: _fotoInCorso ? null : _aggiungiFotoDaUrl,
+                      child: const Text('Aggiungi'),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+
+              TextField(
+                controller: _nomeController,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Nome *',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _marcaController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Marca',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _categoriaController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Categoria',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Prodotto Aperto'),
+                subtitle: const Text(
+                  'Attiva per calcolare la scadenza con PAO',
+                ),
+                value: _aperto,
+                onChanged: (valore) => setState(() {
+                  _aperto = valore;
+                  if (valore && _apertoIl == null) {
+                    _apertoIl = DateTime.now();
+                  }
+                }),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Prodotto non più utilizzato'),
+                subtitle: const Text(
+                  'Nascondi il prodotto dalla lista principale',
+                ),
+                value: _nonPiuUtilizzato,
+                onChanged: (valore) =>
+                    setState(() => _nonPiuUtilizzato = valore),
+              ),
+
+              if (_aperto) ...[
+                const _Etichetta('Data Apertura'),
+                OutlinedButton.icon(
+                  onPressed: () => _scegliData(
+                    iniziale: _apertoIl,
+                    onScelta: (data) => setState(() => _apertoIl = data),
+                  ),
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: Text(
+                    _apertoIl == null
+                        ? 'Seleziona data'
+                        : formatoData.format(_apertoIl!),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              const _Etichetta('PAO (Period After Opening)'),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 96,
+                    child: TextField(
+                      controller: _paoController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text('mesi'),
+                ],
+              ),
+              const SizedBox(height: 8),
+
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Scadenza fissa (ignora PAO)'),
+                value: _scadenzaFissa,
+                onChanged: (valore) =>
+                    setState(() => _scadenzaFissa = valore ?? false),
+              ),
+              if (_scadenzaFissa) ...[
+                OutlinedButton.icon(
+                  onPressed: () => _scegliData(
+                    iniziale: _scadenzaFissaData,
+                    onScelta: (data) =>
+                        setState(() => _scadenzaFissaData = data),
+                  ),
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: Text(
+                    _scadenzaFissaData == null
+                        ? 'Seleziona data scadenza'
+                        : formatoData.format(_scadenzaFissaData!),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              if (scaduto) ...[
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.08),
+                    border: Border.all(
+                      color: Colors.grey.withValues(alpha: 0.4),
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.check_circle_outline, color: Colors.grey),
+                          SizedBox(width: 8),
+                          Text(
+                            'Prodotto scaduto',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Prodotto finito'),
+                        subtitle: const Text('Hai consumato tutto il prodotto'),
+                        value: _finito,
+                        onChanged: (valore) => setState(() {
+                          _finito = valore;
+                          if (valore) _quantitaRimasta = null;
+                        }),
+                      ),
+                      if (!_finito) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Prodotto rimasto'),
+                            Text(
+                              '${_quantitaRimasta ?? 50}%',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: (_quantitaRimasta ?? 50).toDouble(),
+                          min: 0,
+                          max: 100,
+                          divisions: 20,
+                          onChanged: (valore) =>
+                              setState(() => _quantitaRimasta = valore.round()),
+                        ),
+                        const Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('0%', style: TextStyle(fontSize: 10)),
+                            Text('50%', style: TextStyle(fontSize: 10)),
+                            Text('100%', style: TextStyle(fontSize: 10)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: (_quantitaRimasta ?? 50) / 100,
+                            minHeight: 8,
+                            color: const Color(0xFFF59E0B),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _salvataggioInCorso
+              ? null
+              : () => Navigator.of(context).pop(),
+          child: const Text('Annulla'),
+        ),
+        FilledButton(
+          onPressed: _nomeController.text.trim().isEmpty || _salvataggioInCorso
+              ? null
+              : _salva,
+          child: _salvataggioInCorso
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(_modifica ? 'Salva' : 'Aggiungi'),
+        ),
+      ],
+    );
+  }
+}
+
+class _Etichetta extends StatelessWidget {
+  final String testo;
+
+  const _Etichetta(this.testo);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        testo,
+        style: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}

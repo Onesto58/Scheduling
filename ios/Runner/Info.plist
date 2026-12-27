@@ -24,6 +24,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scheduling usa la fotocamera per fotografare i cosmetici del modulo Beauty.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Scheduling usa la galleria per scegliere le foto dei cosmetici del modulo Beauty.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Scheduling usa Face ID per sbloccare il modulo Trascrizioni protetto con PIN.</string>
 	<key>UILaunchStoryboardName</key>

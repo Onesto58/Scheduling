@@ -73,6 +73,10 @@ dependencies:
   html: ^0.15.8
   image: ^4.3.0
   wakelock_plus: ^1.8.0
+  # Modulo Beauty: foto dei cosmetici da fotocamera/galleria e
+  # scaricamento delle foto da URL, salvate compresse su Firestore.
+  image_picker: ^1.2.4
+  http: ^1.7.0
 
 dependency_overrides:
   # Copia locale di pdfium_flutter senza iOS/macOS: impedisce che il
